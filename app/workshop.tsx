@@ -52,6 +52,7 @@ const ITEMS = [
   "Pivô Dianteiro Direito",
   "Pivô Dianteiro Esquerdo",
   "Bucha Barra Estabilizadora",
+  "Kit Barra Estabilizadora",
   "Terminal de Direção Direito",
   "Terminal de Direção Esquerdo",
   "Terminal do Tensor",
