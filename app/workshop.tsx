@@ -5848,7 +5848,18 @@ function Agenda({
         (appointment) =>
           appointment.date === targetDate ||
           isCarriedInto(appointment, targetDate),
+      ),
+    deliveryForecast = (appointment: Appt) => {
+      // A previsão é registrada nas orientações do pátio, por exemplo:
+      // "Entrega de 3 a 4 dias (entrega 02/12/2026)".
+      // No card da agenda, exibimos somente a data para ela ficar fácil de ver.
+      const matches = Array.from(
+        String(appointment.budget?.patioNotes ?? "").matchAll(
+          /(?:data\s+(?:prevista\s+)?de\s+)?entrega[^0-9]{0,80}?(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4})/gi,
+        ),
       );
+      return matches.length ? matches[matches.length - 1][1] : "";
+    };
   const selectedDate = new Date(date + "T12:00:00"),
     calendarDays = useMemo(() => {
       if (mode === "dia") return [new Date(date + "T12:00:00")];
@@ -6205,6 +6216,7 @@ function Agenda({
         .week-appointment.block,.days span.block{cursor:pointer!important}.week-appointment.block>.absence-label{grid-column:1/-1;color:#704600!important;font-size:8px;font-weight:900;text-transform:uppercase}.week-appointment.block>.absence-person{grid-column:1/-1;padding-right:16px;color:#3f2c00;font-size:11px}.week-appointment.block>.absence-details{grid-column:1/-1;color:#704600!important;font-size:8px}.week-appointment.block>.absence-edit-icon{position:absolute;top:4px;right:5px;color:#704600;font-size:12px;font-style:normal}
         .app.dark .week-appointment.block,.app.dark .days span.block,.app.dark .day article.absence{background:rgb(255,232,124)!important;color:#3f2c00!important}
         .day article .appointment-service-type{display:block;margin-top:3px;color:#7c2d12;font-size:10px;font-weight:900;text-transform:uppercase}
+        .day article .appointment-delivery-forecast{display:block;width:max-content;max-width:100%;margin-top:5px;padding:3px 7px;border:1px solid #d9a600;border-radius:999px;background:#fff7d6;color:#6f5200;font-size:10px;font-weight:900;line-height:1.2;overflow-wrap:anywhere}.app.dark .day article .appointment-delivery-forecast{background:#4a3911;color:#ffe7a4;border-color:#95751a}
         .days>button.holiday{border-color:#e88b91!important;background:#fff0f2!important;box-shadow:inset 0 0 0 2px #efb2b6!important}.days>button.holiday>b,.days>button.holiday>em{color:#a50f18!important;font-weight:900}.days>button.holiday.selected{border-color:#d71920!important;background:#ffe4e7!important;box-shadow:inset 0 0 0 3px #d71920!important}.app.dark .days>button.holiday,.app.dark .week-timeline-head button.holiday{background:#4a171b!important;color:#fff!important}.app.dark .week-day-column.holiday{background:rgba(215,25,32,.16)!important}
         .day article .appointment-internal-note{display:block;margin-top:6px;padding:6px 7px;border-left:3px solid #d98b00;border-radius:5px;background:#fff4cc;color:#5d3b00!important;font-size:10px!important;line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap}
         .day article .appointment-internal-note b{font-weight:900}
@@ -6967,6 +6979,11 @@ function Agenda({
                   {!isEmployeeAbsence(a) && weeklyBudgetTypeLabel(a) && (
                     <small className="appointment-service-type">
                       {weeklyBudgetTypeLabel(a)}
+                    </small>
+                  )}
+                  {!isEmployeeAbsence(a) && deliveryForecast(a) && (
+                    <small className="appointment-delivery-forecast">
+                      Previsão de entrega: {deliveryForecast(a)}
                     </small>
                   )}
                   {isCarriedInto(a, date) && (
