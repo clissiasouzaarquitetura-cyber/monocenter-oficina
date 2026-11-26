@@ -8769,6 +8769,17 @@ function PrintDocuments({
     appointmentDate = a.date
       ? new Date(`${a.date}T12:00:00`).toLocaleDateString("pt-BR")
       : "Não informada",
+    deliveryDate = (() => {
+      // A data de entrega já é informada nas orientações do pátio, por exemplo:
+      // "Entrega de 3 a 4 dias (entrega 02/12/2026)". Na folha do pátio ela
+      // precisa ficar destacada, e não perdida no meio da observação.
+      const matches = Array.from(
+        String(patioNotes ?? "").matchAll(
+          /(?:data\s+(?:prevista\s+)?de\s+)?entrega[^0-9]{0,80}?(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4})/gi,
+        ),
+      );
+      return matches.length ? matches[matches.length - 1][1] : "";
+    })(),
     state = (i: number) =>
       status[i + 1] === "g"
         ? "Bom estado"
@@ -8838,6 +8849,10 @@ function PrintDocuments({
           body.print-palette-mono .print-documents .proposal-a4 .a4-head img{filter:grayscale(1)!important}
           body.print-palette-mono .print-documents .budget-a4 h3,
           body.print-palette-mono .print-documents .proposal-a4 h3{border-left:3px solid #111!important}
+
+          .print-documents .proposal-a4 .print-delivery-date{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8mm!important;margin:3mm 0!important;padding:2.2mm 3mm!important;border:1px solid #d39b00!important;border-radius:1.5mm!important;background:#fff7d7!important;color:#5f4700!important}.print-documents .proposal-a4 .print-delivery-date b{font-size:7.5pt!important;font-weight:900!important;text-transform:uppercase!important}.print-documents .proposal-a4 .print-delivery-date strong{font-size:12pt!important;font-weight:900!important}
+          body.print-palette-gray .print-documents .proposal-a4 .print-delivery-date{background:#f3f4f5!important;border-color:#aeb6be!important;color:#27313a!important}
+          body.print-palette-mono .print-documents .proposal-a4 .print-delivery-date{background:#fff!important;border-color:#111!important;color:#111!important}
         }
       `}</style>
       <style>{`@media print{body.print-orcamento .print-documents .budget-head>strong.approval-head-badge,body.print-proposta .print-documents .budget-head>strong.approval-head-badge,body.no-values .print-documents .budget-head>strong.approval-head-badge,body.print-palette-pastel .print-documents .budget-head>strong.approval-head-badge{background:#e2f4e8!important;color:#176b3a!important;border-color:#82c99a!important}}`}</style>
@@ -9018,7 +9033,7 @@ function PrintDocuments({
       </section>
       <section className="a4 proposal-a4">
         <BudgetHead
-          title="PROPOSTA DE ORÇAMENTO"
+          title={budgetApproved ? "ORDEM DE SERVIÇO APROVADA" : "PROPOSTA DE ORÇAMENTO"}
           approvalBadge={budgetApproved}
         />
         <div className="a4-client">
@@ -9039,6 +9054,12 @@ function PrintDocuments({
             {appointmentDate}
           </span>
         </div>
+        {deliveryDate && (
+          <div className="print-delivery-date">
+            <b>Data prevista de entrega</b>
+            <strong>{deliveryDate}</strong>
+          </div>
+        )}
         {budgetApproved && (
           <div className="print-approval-banner">✓ ORÇAMENTO APROVADO</div>
         )}
