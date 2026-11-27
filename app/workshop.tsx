@@ -8696,6 +8696,24 @@ function PreAttendancePrintSheet({ appointment }: { appointment: Appt | null }) 
         : appointment.type === "garantia"
           ? "Garantia"
           : "Avaliação / orçamento");
+  const serviceBanner = (() => {
+    if (appointment.type === "revisao")
+      return { label: "REVISÃO 30 DIAS", tone: "revisao" };
+    if (appointment.type === "retorno")
+      return { label: "RETORNO", tone: "retorno" };
+    if (appointment.type === "garantia")
+      return { label: "GARANTIA", tone: "garantia" };
+    if (appointment.status === "servico")
+      return { label: "SERVIÇO APROVADO", tone: "servico" };
+    if (appointment.appointmentServiceType === "gabaritagem")
+      return { label: "ORÇAMENTO: GABARITAGEM", tone: "gabaritagem" };
+    if (
+      appointment.appointmentServiceType === "alinhamento_balanceamento" ||
+      appointment.appointmentServiceType === "alinhamento_3d"
+    )
+      return { label: plannedService.toLocaleUpperCase("pt-BR"), tone: "alinhamento" };
+    return { label: `ORÇAMENTO: ${plannedService.toLocaleUpperCase("pt-BR")}`, tone: "orcamento" };
+  })();
   // Mesmo quando não foi digitado um relato livre, a recepção precisa saber
   // qual foi o serviço que o cliente solicitou ao fazer o agendamento.
   const preAttendanceCustomerReport = [
@@ -8718,10 +8736,10 @@ function PreAttendancePrintSheet({ appointment }: { appointment: Appt | null }) 
           body.print-pre-attendance .pre-attendance-print-sheet,
           body.print-pre-attendance .pre-attendance-print-sheet *{visibility:visible!important}
           body.print-pre-attendance .pre-attendance-print-sheet{display:block!important;position:fixed!important;inset:0!important;width:210mm!important;height:297mm!important;box-sizing:border-box!important;padding:10mm!important;background:#fff!important;color:#162335!important;font-family:Arial,sans-serif!important}
-          .pre-attendance-head{position:relative!important;z-index:5!important;display:grid!important;grid-template-columns:40mm 1fr 34mm!important;align-items:stretch!important;gap:3mm!important;min-height:25mm!important;margin:0!important;padding:0 0 4mm!important;border:0!important;border-bottom:.45mm solid #d5dde6!important;background:#fff!important}
+          .pre-attendance-head{position:relative!important;z-index:5!important;display:grid!important;grid-template-columns:40mm 1fr!important;align-items:stretch!important;gap:3mm!important;min-height:25mm!important;margin:0!important;padding:0 0 4mm!important;border:0!important;border-bottom:.45mm solid #d5dde6!important;background:#fff!important}
           .pre-attendance-head img{width:36mm!important;height:22mm!important;object-fit:contain!important;align-self:center!important}
-          .pre-attendance-title{display:grid!important;align-content:center!important;padding:3mm 5mm!important;border:1px solid #b9c9d9!important;background:#edf3f8!important;text-align:center!important}.pre-attendance-title h1{margin:0!important;font-size:15pt!important}.pre-attendance-title p{margin:1.4mm 0 0!important;font-size:7.5pt!important}.pre-attendance-badge{display:grid!important;place-items:center!important;border:1px solid #d6a800!important;border-radius:2mm!important;background:#fff1b8!important;color:#5c4700!important;font-size:10pt!important;font-weight:900!important;text-align:center!important}
-          .pre-attendance-print-sheet h2{margin:5mm 0 3mm!important;padding:2.2mm 3mm!important;border-left:2mm solid #e31b23!important;background:#f4f7fa!important;font-size:11pt!important}.pre-attendance-data{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:2mm!important}.pre-attendance-data>div{min-height:13mm!important;padding:2.2mm 3mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;background:#fff!important}.pre-attendance-data small{display:block!important;margin-bottom:1.3mm!important;color:#526274!important;font-size:6.5pt!important;font-weight:900!important;text-transform:uppercase!important}.pre-attendance-data b{display:block!important;font-size:10pt!important;overflow-wrap:anywhere!important}.pre-attendance-data .pre-plate{background:#f6f8fa!important;color:#162335!important}.pre-attendance-data .pre-plate small{color:#526274!important}.pre-fill-space{height:5mm!important;border-bottom:1px solid #526274!important}
+          .pre-attendance-title{display:grid!important;align-content:center!important;padding:3mm 5mm!important;border:1px solid #b9c9d9!important;background:#edf3f8!important;text-align:center!important}.pre-attendance-title h1{margin:0!important;font-size:15pt!important}.pre-attendance-title p{margin:1.4mm 0 0!important;font-size:7.5pt!important}.pre-attendance-document-title{margin:4mm 0 2mm!important;padding:2.2mm 3mm!important;border:1px solid #d6a800!important;border-radius:2mm!important;background:#fff1b8!important;color:#5c4700!important;font-size:11pt!important;font-weight:900!important;text-align:center!important}.pre-attendance-service-banner{margin:0 0 3mm!important;padding:2.5mm 3mm!important;border:1px solid currentColor!important;border-radius:1.5mm!important;text-align:center!important;font-size:11pt!important;font-weight:900!important;letter-spacing:.2mm!important}.pre-attendance-service-banner.revisao{background:#f3e8ff!important;color:#6435a8!important;border-color:#9b5de5!important}.pre-attendance-service-banner.retorno,.pre-attendance-service-banner.garantia{background:#fff0e5!important;color:#9a3f09!important;border-color:#f97316!important}.pre-attendance-service-banner.orcamento{background:#fff8cf!important;color:#795d00!important;border-color:#d6a000!important}.pre-attendance-service-banner.gabaritagem{background:#fce7f3!important;color:#a01457!important;border-color:#db2777!important}.pre-attendance-service-banner.alinhamento{background:#e6f8fb!important;color:#116276!important;border-color:#0891b2!important}.pre-attendance-service-banner.servico{background:#e6f7ec!important;color:#176e3a!important;border-color:#159447!important}
+          .pre-attendance-print-sheet h2{margin:5mm 0 3mm!important;padding:2.2mm 3mm!important;border-left:2mm solid #e31b23!important;background:#f4f7fa!important;font-size:11pt!important}.pre-attendance-data{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:2mm!important}.pre-attendance-data>div{min-height:13mm!important;padding:2.2mm 3mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;background:#fff!important}.pre-attendance-data small{display:block!important;margin-bottom:1.3mm!important;color:#526274!important;font-size:6.5pt!important;font-weight:900!important;text-transform:uppercase!important}.pre-attendance-data b{display:block!important;font-size:10pt!important;overflow-wrap:anywhere!important}.pre-attendance-data .pre-plate{background:#f6f8fa!important;color:#162335!important}.pre-attendance-data .pre-plate.pre-plate-empty{background:#fff!important}.pre-attendance-data .pre-plate small{color:#526274!important}.pre-fill-space{height:5mm!important;border-bottom:1px solid #526274!important}
           .pre-attendance-note{min-height:38mm!important;padding:3mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;background:repeating-linear-gradient(to bottom,#fff 0,#fff 7mm,#d8e1ea 7.15mm,#fff 7.35mm)!important;font-size:9pt!important;line-height:7mm!important;white-space:pre-wrap!important}.pre-attendance-note strong{display:block!important;line-height:normal!important;background:#fff!important;width:max-content!important;padding-right:2mm!important}.pre-attendance-checks{display:grid!important;grid-template-columns:repeat(2,1fr)!important;gap:2mm!important}.pre-attendance-checks div{min-height:11mm!important;padding:2.5mm 3mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;font-size:9pt!important}.pre-attendance-sign{display:grid!important;grid-template-columns:1fr 1fr!important;gap:12mm!important;margin-top:10mm!important}.pre-attendance-sign span{padding-top:7mm!important;border-top:1px solid #526274!important;text-align:center!important;font-size:8pt!important}.pre-attendance-footer{position:absolute!important;right:10mm!important;bottom:8mm!important;left:10mm!important;border-top:1px solid #d5dde6!important;padding-top:2mm!important;color:#607085!important;font-size:6.5pt!important;text-align:center!important}@page{size:A4 portrait;margin:0}
         }
       `}</style>
@@ -8731,13 +8749,14 @@ function PreAttendancePrintSheet({ appointment }: { appointment: Appt | null }) 
           <h1>MONOCENTER ALINHAMENTO TÉCNICO</h1>
           <p>Av. Itavuvu, 5341 · Jd. Santa Cecília · Sorocaba/SP · WhatsApp (15) 99657-4741</p>
         </div>
-        <strong className="pre-attendance-badge">FICHA DE<br />PRÉ-ATENDIMENTO</strong>
       </header>
+      <div className="pre-attendance-document-title">FICHA DE PRÉ-ATENDIMENTO</div>
+      <div className={`pre-attendance-service-banner ${serviceBanner.tone}`}>{serviceBanner.label}</div>
       <h2>Dados do agendamento</h2>
       <div className="pre-attendance-data">
         <div><small>Cliente</small><b>{appointment.client || "Não informado"}</b></div>
         <div><small>Veículo / modelo</small><b>{appointment.vehicle || "Não informado"}</b></div>
-        <div className="pre-plate"><small>Placa</small><b>{appointment.plate || "Não informada"}</b></div>
+        <div className={`pre-plate${appointment.plate ? "" : " pre-plate-empty"}`}><small>Placa</small><b className={appointment.plate ? "" : "pre-fill-space"}>{appointment.plate || ""}</b></div>
         <div><small>Data e horário</small><b>{scheduledDate} · {appointment.time || "Horário não informado"}</b></div>
         <div><small>WhatsApp</small><b>{appointment.phone || "Não informado"}</b></div>
         <div><small>Quilometragem</small><b className="pre-fill-space"></b></div>
