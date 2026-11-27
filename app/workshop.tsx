@@ -597,6 +597,14 @@ const quoteWaitingLabel = (appointment: Appt) => {
   if (days === 0) return "⚠ Aguardando orçamento desde hoje";
   return `⚠ Aguardando orçamento há ${days} ${days === 1 ? "dia" : "dias"}`;
 };
+const MONOCENTER_LOCATION_LINK = "https://goo.gl/maps/ttAvchzdAbRXT3eG9";
+const MONOCENTER_FACADE_LINK =
+  "https://monocenter-oficina-oficial.vercel.app/fachada-monocenter.jpeg";
+const withMonocenterLocation = (text: string) => {
+  const base = String(text || "").trim();
+  if (base.includes(MONOCENTER_LOCATION_LINK)) return base;
+  return `${base}\n\n📍 Nossa localização:\n${MONOCENTER_LOCATION_LINK}\n\n📸 Conheça a fachada da Monocenter:\n${MONOCENTER_FACADE_LINK}`;
+};
 const messagePartName = (value: string) =>
   titleCase(
     value
@@ -2136,10 +2144,10 @@ export default function App({ initialState, user, onLogout }: any) {
                 setAppointments((list) => list.filter((x) => x.id !== a.id));
               }
             }}
-            message={(text: string) => {
+            message={(text: string, phone = "") => {
               setQuoteMessageFor(null);
               setConfirmationMessageFor(null);
-              setMessagePhone("");
+              setMessagePhone(phone);
               setMessage(text);
             }}
             confirmationTemplate={templates.confirmacao}
@@ -5090,7 +5098,7 @@ export default function App({ initialState, user, onLogout }: any) {
                 setQuoteMessageFor(null);
                 setConfirmationMessageFor(null);
                 setMessagePhone(updated.phone || "");
-                setMessage(confirmationText);
+                setMessage(withMonocenterLocation(confirmationText));
               }
             }}
           />
@@ -6511,12 +6519,12 @@ function Agenda({
             </span>
           </header>
           {confirmationReminders.map((appointment) => {
-            const confirmationText = String(confirmationTemplate || "")
+            const confirmationText = withMonocenterLocation(String(confirmationTemplate || "")
               .replaceAll("{cliente}", appointment.client)
               .replaceAll("{data}", fmt(appointment.date))
               .replaceAll("{hora}", appointment.time)
               .replaceAll("{veiculo}", appointment.vehicle || "veículo")
-              .replaceAll("{placa}", appointment.plate || "sem placa");
+              .replaceAll("{placa}", appointment.plate || "sem placa"));
             return (
               <article className={`confirmation-reminder ${confirmationReminderState}`} key={appointment.id}>
                 <time>{appointment.time}</time>
@@ -7146,7 +7154,10 @@ function Agenda({
                       <button
                         onClick={() =>
                           message(
-                            `Olá, ${a.client}! Passando para lembrar do seu agendamento na Monocenter em ${fmt(a.date)}, às ${a.time}. Aguardamos você!`,
+                            withMonocenterLocation(
+                              `Olá, ${a.client}! Passando para lembrar do seu agendamento na Monocenter em ${fmt(a.date)}, às ${a.time}. Aguardamos você!`,
+                            ),
+                            a.phone || "",
                           )
                         }
                       >
@@ -8427,7 +8438,7 @@ function Message({ text, phone = "", close, onSent, sent, closeAfterSent = false
   return (
     <div className="backdrop">
       <div className="messagebox">
-        <style>{`.message-phone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid #bfd0e3;border-radius:9px;background:#f3f8fd}.message-phone span{display:grid;gap:2px}.message-phone small{color:#5b6f82;font-weight:800}.message-phone b{font-size:16px;color:#172b44;letter-spacing:.03em}.message-phone button{flex:0 0 auto;border:1px solid #aabed2;border-radius:7px;padding:7px 9px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.message-phone button:disabled{opacity:.55;cursor:not-allowed}`}</style>
+        <style>{`.message-phone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid #bfd0e3;border-radius:9px;background:#f3f8fd}.message-phone span{display:grid;gap:2px}.message-phone small{color:#5b6f82;font-weight:800}.message-phone b{font-size:16px;color:#172b44;letter-spacing:.03em}.message-phone button{flex:0 0 auto;border:1px solid #aabed2;border-radius:7px;padding:7px 9px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.message-phone button:disabled{opacity:.55;cursor:not-allowed}.message-facade{display:flex;align-items:center;gap:10px;margin:10px 0;padding:8px;border:1px solid #cbd5df;border-radius:9px;background:#f8fafc;color:#172b44;text-decoration:none}.message-facade img{width:94px;height:58px;object-fit:cover;border-radius:6px}.message-facade span{display:grid;gap:3px;font-size:11px}.message-facade b{font-size:12px}.message-facade small{color:#5b6f82}`}</style>
         <h2>{phone ? "Confirmação do agendamento" : "Mensagem para WhatsApp"}</h2>
         <p>
           Copie e cole no WhatsApp. O sistema não enviará automaticamente.
@@ -8438,6 +8449,10 @@ function Message({ text, phone = "", close, onSent, sent, closeAfterSent = false
             {phoneCopied ? "Número copiado ✓" : "Copiar número"}
           </button>
         </div>}
+        {phone && <a className="message-facade" href="/fachada-monocenter.jpeg" target="_blank" rel="noreferrer">
+          <img src="/fachada-monocenter.jpeg" alt="Fachada da Monocenter" />
+          <span><b>Fachada da Monocenter</b><small>A foto e a localização já estão no texto para copiar.</small></span>
+        </a>}
         <textarea readOnly value={text} />
         <footer>
           <button onClick={close}>Fechar</button>
