@@ -985,8 +985,10 @@ export default function App({ initialState, user, onLogout }: any) {
   const defaultTemplates = {
     lembrete:
       "Olá, {cliente}! Lembramos do seu agendamento na Monocenter em {data}, às {hora}. Aguardamos você!",
+    agendamento:
+      "Olá, {cliente}! Seu agendamento na Monocenter foi realizado! 😊\n\n📅 Dia: *{data}*\n🕒 Horário: *{hora}*\n🚗 Veículo: *{veiculo}*\n\nAguardamos você!",
     confirmacao:
-      "Olá, {cliente}! Tudo bem? 😊\n\nEsta é uma mensagem automática da Monocenter para confirmar seu agendamento.\n\n📅 Dia: *{data}*\n🕒 Horário: *{hora}*\n📍 Endereço: Av. Itavuvu, 5341 — sentido Centro.\n\nVocê consegue confirmar sua presença, por favor?",
+      "Olá, {cliente}! Tudo bem? 😊\n\nPassando para confirmar seu agendamento na Monocenter.\n\n📅 Dia: *{data}*\n🕒 Horário: *{hora}*\n\nVocê consegue confirmar sua presença, por favor?",
     orcamento:
       "Olá, {cliente}! Segue o orçamento da Monocenter para o veículo {veiculo}, placa {placa}.",
     revisao:
@@ -5088,7 +5090,7 @@ export default function App({ initialState, user, onLogout }: any) {
               );
               setModal(false);
               if (isNewAppointment && updated.type !== "bloqueio") {
-                const confirmationText = String(templates.confirmacao || "")
+                const confirmationText = String(templates.agendamento || defaultTemplates.agendamento || "")
                   .replaceAll("{cliente}", updated.client || "cliente")
                   .replaceAll("{data}", fmt(updated.date))
                   .replaceAll("{hora}", updated.time || "horário combinado")
@@ -9439,7 +9441,18 @@ function Config({
         />
         <div className="templategrid">
           <label>
-            Confirmação de horário do agendamento
+            Mensagem enviada ao realizar o agendamento
+            <textarea
+              value={templates.agendamento}
+              onChange={(e) => {
+                setMessagesSaved(false);
+                setTemplates({ ...templates, agendamento: e.target.value });
+              }}
+            />
+            <small>Enviada assim que um novo agendamento é salvo.</small>
+          </label>
+          <label>
+            Pedido de confirmação do agendamento
             <textarea
               value={templates.confirmacao}
               onChange={(e) => {
@@ -9447,7 +9460,7 @@ function Config({
                 setTemplates({ ...templates, confirmacao: e.target.value });
               }}
             />
-            <small>Usada no lembrete que aparece no dia anterior ao agendamento.</small>
+            <small>Usada para pedir a confirmação antes do atendimento.</small>
           </label>
           <label>
             Envio de orçamento
