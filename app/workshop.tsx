@@ -2169,7 +2169,6 @@ export default function App({ initialState, user, onLogout }: any) {
               setMessagePhone(phone);
               setMessage(text);
             }}
-            agendamentoTemplate={templates.agendamento}
             confirmationTemplate={templates.confirmacao}
             prepareConfirmation={(appointment: Appt, text: string) => {
               setQuoteMessageFor(null);
@@ -5807,7 +5806,6 @@ function Agenda({
   markNoShow,
   remove,
   message,
-  agendamentoTemplate,
   confirmationTemplate,
   prepareConfirmation,
 }: any) {
@@ -7185,7 +7183,7 @@ function Agenda({
                           message(
                             withMonocenterLocation(
                               withServiceTime(
-                                String(agendamentoTemplate || "")
+                                String(confirmationTemplate || "")
                                   .replaceAll("{cliente}", a.client || "cliente")
                                   .replaceAll("{data}", fmt(a.date))
                                   .replaceAll("{hora}", a.time || "horário combinado")
