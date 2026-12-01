@@ -2169,6 +2169,7 @@ export default function App({ initialState, user, onLogout }: any) {
               setMessagePhone(phone);
               setMessage(text);
             }}
+            agendamentoTemplate={templates.agendamento}
             confirmationTemplate={templates.confirmacao}
             prepareConfirmation={(appointment: Appt, text: string) => {
               setQuoteMessageFor(null);
@@ -5806,6 +5807,7 @@ function Agenda({
   markNoShow,
   remove,
   message,
+  agendamentoTemplate,
   confirmationTemplate,
   prepareConfirmation,
 }: any) {
@@ -7183,7 +7185,12 @@ function Agenda({
                           message(
                             withMonocenterLocation(
                               withServiceTime(
-                                `Olá, ${a.client}! Passando para lembrar do seu agendamento na Monocenter em ${fmt(a.date)}, às ${a.time}. Aguardamos você!`,
+                                String(agendamentoTemplate || "")
+                                  .replaceAll("{cliente}", a.client || "cliente")
+                                  .replaceAll("{data}", fmt(a.date))
+                                  .replaceAll("{hora}", a.time || "horário combinado")
+                                  .replaceAll("{veiculo}", a.vehicle || "veículo")
+                                  .replaceAll("{placa}", a.plate || "sem placa"),
                                 a,
                               ),
                             ),
