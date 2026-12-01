@@ -450,6 +450,9 @@ type Appt = {
   workOrder?: string;
   date: string;
   time: string;
+  serviceTimeMode?: "none" | "duration" | "date";
+  serviceTimeDuration?: string;
+  serviceTimeDate?: string;
   absenceEndTime?: string;
   client: string;
   phone: string;
@@ -602,6 +605,22 @@ const withMonocenterLocation = (text: string) => {
   const base = String(text || "").trim();
   if (base.includes(MONOCENTER_LOCATION_LINK)) return base;
   return `${base}\n\n📍 Nossa localização:\n${MONOCENTER_LOCATION_LINK}`;
+};
+const serviceTimeMessage = (appointment: Appt) => {
+  if (
+    appointment.serviceTimeMode === "duration" &&
+    appointment.serviceTimeDuration?.trim()
+  ) {
+    return `⏳ Tempo previsto do serviço: *${appointment.serviceTimeDuration.trim()}*`;
+  }
+  if (appointment.serviceTimeMode === "date" && appointment.serviceTimeDate) {
+    return `📅 Previsão de conclusão: *${fmt(appointment.serviceTimeDate)}*`;
+  }
+  return "";
+};
+const withServiceTime = (text: string, appointment: Appt) => {
+  const forecast = serviceTimeMessage(appointment);
+  return forecast ? `${String(text || "").trim()}\n\n${forecast}` : text;
 };
 const messagePartName = (value: string) =>
   titleCase(
@@ -5099,7 +5118,9 @@ export default function App({ initialState, user, onLogout }: any) {
                 setQuoteMessageFor(null);
                 setConfirmationMessageFor(null);
                 setMessagePhone(updated.phone || "");
-                setMessage(withMonocenterLocation(confirmationText));
+                setMessage(
+                  withMonocenterLocation(withServiceTime(confirmationText, updated)),
+                );
               }
             }}
           />
@@ -6520,12 +6541,17 @@ function Agenda({
             </span>
           </header>
           {confirmationReminders.map((appointment) => {
-            const confirmationText = withMonocenterLocation(String(confirmationTemplate || "")
-              .replaceAll("{cliente}", appointment.client)
-              .replaceAll("{data}", fmt(appointment.date))
-              .replaceAll("{hora}", appointment.time)
-              .replaceAll("{veiculo}", appointment.vehicle || "veículo")
-              .replaceAll("{placa}", appointment.plate || "sem placa"));
+            const confirmationText = withMonocenterLocation(
+              withServiceTime(
+                String(confirmationTemplate || "")
+                  .replaceAll("{cliente}", appointment.client)
+                  .replaceAll("{data}", fmt(appointment.date))
+                  .replaceAll("{hora}", appointment.time)
+                  .replaceAll("{veiculo}", appointment.vehicle || "veículo")
+                  .replaceAll("{placa}", appointment.plate || "sem placa"),
+                appointment,
+              ),
+            );
             return (
               <article className={`confirmation-reminder ${confirmationReminderState}`} key={appointment.id}>
                 <time>{appointment.time}</time>
@@ -7156,7 +7182,10 @@ function Agenda({
                         onClick={() =>
                           message(
                             withMonocenterLocation(
-                              `Olá, ${a.client}! Passando para lembrar do seu agendamento na Monocenter em ${fmt(a.date)}, às ${a.time}. Aguardamos você!`,
+                              withServiceTime(
+                                `Olá, ${a.client}! Passando para lembrar do seu agendamento na Monocenter em ${fmt(a.date)}, às ${a.time}. Aguardamos você!`,
+                                a,
+                              ),
                             ),
                             a.phone || "",
                           )
@@ -7981,6 +8010,9 @@ function Modal({ initial, currentUser, close, save, remove }: any) {
         id: Date.now(),
         date: iso(new Date()),
         time: "08:00",
+        serviceTimeMode: "none",
+        serviceTimeDuration: "",
+        serviceTimeDate: "",
         absenceEndTime: "",
         client: "",
         phone: "",
@@ -8165,6 +8197,54 @@ function Modal({ initial, currentUser, close, save, remove }: any) {
               onChange={(e) => setF({ ...f, time: e.target.value })}
             />
           </label>
+          {f.type !== "bloqueio" && (
+            <>
+              <label>
+                Previsão do serviço na mensagem
+                <select
+                  value={f.serviceTimeMode || "none"}
+                  onChange={(e) =>
+                    setF({
+                      ...f,
+                      serviceTimeMode: e.target.value as
+                        | "none"
+                        | "duration"
+                        | "date",
+                    })
+                  }
+                >
+                  <option value="none">Não informar</option>
+                  <option value="duration">Informar tempo do serviço</option>
+                  <option value="date">Informar data de conclusão</option>
+                </select>
+              </label>
+              {f.serviceTimeMode === "duration" && (
+                <label className="wide">
+                  Tempo previsto do serviço
+                  <input
+                    value={f.serviceTimeDuration || ""}
+                    onChange={(e) =>
+                      setF({ ...f, serviceTimeDuration: e.target.value })
+                    }
+                    placeholder="Ex.: 1 dia e meio"
+                  />
+                  <small>Este texto será incluído na mensagem do cliente.</small>
+                </label>
+              )}
+              {f.serviceTimeMode === "date" && (
+                <label>
+                  Data prevista de conclusão
+                  <input
+                    type="date"
+                    value={f.serviceTimeDate || ""}
+                    onChange={(e) =>
+                      setF({ ...f, serviceTimeDate: e.target.value })
+                    }
+                  />
+                </label>
+              )}
+            </>
+          )}
           {f.type === "bloqueio" && (
             <label>
               Final da ausência
