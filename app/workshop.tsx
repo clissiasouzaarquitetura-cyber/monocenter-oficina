@@ -5082,6 +5082,7 @@ export default function App({ initialState, user, onLogout }: any) {
           <Modal
             initial={modal === true ? undefined : modal}
             currentUser={user.displayName}
+            existingAppointments={appointments}
             close={() => setModal(false)}
             remove={(a: Appt) => {
               syncBlockedUntil.current = Date.now() + 4000;
@@ -8005,7 +8006,7 @@ function EvaluationStartModal({
   );
 }
 
-function Modal({ initial, currentUser, close, save, remove }: any) {
+function Modal({ initial, currentUser, existingAppointments = [], close, save, remove }: any) {
   const schedulers = [
     ...new Set(["Anna", "Clissia", "Tiago", "Saulo", "Vitor", currentUser]),
   ].filter(Boolean);
@@ -8037,6 +8038,21 @@ function Modal({ initial, currentUser, close, save, remove }: any) {
         createdAt: new Date().toISOString(),
       } as Appt),
   );
+  const [reviewSearch, setReviewSearch] = useState("");
+  const reviewMatches = (existingAppointments as Appt[])
+    .filter((appointment) => appointment.type !== "bloqueio")
+    .filter((appointment) => {
+      const query = normalizeSearch(reviewSearch);
+      if (query.length < 2) return false;
+      return [
+        appointment.client,
+        appointment.phone,
+        appointment.vehicle,
+        appointment.plate,
+      ].some((value) => normalizeSearch(String(value || "")).includes(query));
+    })
+    .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`))
+    .slice(0, 6);
   return (
     <div className="backdrop">
       <form
@@ -8067,6 +8083,14 @@ function Modal({ initial, currentUser, close, save, remove }: any) {
           .appointment-modal>.toggle{flex:0 0 auto;margin:10px 0 0!important}
           .appointment-modal>footer{position:sticky;bottom:0;z-index:3;flex:0 0 auto;margin-top:8px;padding-top:10px;background:var(--card,#fff);box-shadow:0 -8px 16px rgba(255,255,255,.88)}
           .appointment-internal-note-field{padding:10px;border:1px solid #efd58b;border-radius:9px;background:#fffaf0}
+          .appointment-review-search{grid-column:1/-1!important;padding:10px;border:1px solid #bad0e6;border-radius:9px;background:#f5faff}
+          .appointment-review-search>b{display:block;margin-bottom:5px;font-size:13px}
+          .appointment-review-search>small{display:block;margin:5px 0 8px;color:#52677d;font-size:11px}
+          .appointment-review-search input{width:100%;box-sizing:border-box}
+          .appointment-review-results{display:grid;gap:5px;margin-top:8px}
+          .appointment-review-results button{text-align:left;border:1px solid #b8cae0;border-radius:7px;padding:7px 9px;background:#fff;color:#10233a;font-weight:700;cursor:pointer}
+          .appointment-review-results button small{display:block;margin-top:2px;color:#586b7d;font-weight:500}
+          .appointment-review-results button:hover{border-color:#1676c0;background:#eef7ff}
           .appointment-internal-note-field textarea{background:#fffef9}
           .appointment-internal-note-field>small{display:block;margin-top:5px;color:#7a5a13;font-size:11px}
           .app.dark .appointment-internal-note-field{border-color:#735c25;background:#302816}
@@ -8154,6 +8178,44 @@ function Modal({ initial, currentUser, close, save, remove }: any) {
                 técnicos.
               </small>
             </label>
+          )}
+          {f.type === "revisao" && (
+            <div className="appointment-review-search">
+              <b>Buscar cliente já cadastrado</b>
+              <small>Digite o nome, WhatsApp, veículo ou placa. Ao escolher, os dados do cliente serão preenchidos para esta revisão.</small>
+              <input
+                value={reviewSearch}
+                onChange={(event) => setReviewSearch(event.target.value)}
+                placeholder="Ex.: João, Gol ou ABC1D23"
+              />
+              {reviewSearch.trim().length >= 2 && (
+                <div className="appointment-review-results">
+                  {reviewMatches.length ? reviewMatches.map((appointment) => (
+                    <button
+                      key={appointment.id}
+                      type="button"
+                      onClick={() => {
+                        setF({
+                          ...f,
+                          client: appointment.client || f.client,
+                          phone: appointment.phone || "",
+                          vehicle: appointment.vehicle || "",
+                          vehicleBrand: appointment.vehicleBrand || "",
+                          vehicleColor: appointment.vehicleColor || "",
+                          vehicleBody: appointment.vehicleBody || "",
+                          plate: appointment.plate || "",
+                          km: appointment.km || "",
+                        });
+                        setReviewSearch("");
+                      }}
+                    >
+                      {appointment.client || "Cliente sem nome"}
+                      <small>{[appointment.vehicle, appointment.plate, appointment.phone].filter(Boolean).join(" · ") || "Dados do veículo não informados"}</small>
+                    </button>
+                  )) : <small>Nenhum cliente encontrado.</small>}
+                </div>
+              )}
+            </div>
           )}
           {f.type === "revisao" && (
             <label className="wide appointment-progress-toggle">
