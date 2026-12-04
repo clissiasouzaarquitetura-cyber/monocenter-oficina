@@ -457,6 +457,7 @@ type Appt = {
   client: string;
   phone: string;
   vehicle: string;
+  vehicleYear?: string;
   vehicleBrand?: string;
   vehicleColor?: string;
   vehicleBody?: string;
@@ -644,6 +645,25 @@ const groupMessageParts = (parts: any[], step: number) => {
     grouped.set(key, current);
   }
   return [...grouped.values()];
+};
+// Para fornecedor, cada linha do orçamento precisa ser mantida separada:
+// duas peças iguais podem ter marca, código ou disponibilidade diferentes.
+const supplierQuoteMessage = (appointment: Appt | null, parts: any[]) => {
+  const quoteParts = (parts ?? []).filter(
+    (part: any) => String(part?.item ?? "").trim() && Number(part?.qty) > 0,
+  );
+  const vehicleLabel = [appointment?.vehicle, appointment?.vehicleBrand]
+    .filter(Boolean)
+    .join(" · ") || "Não informado";
+  const items = quoteParts.length
+    ? quoteParts
+        .map(
+          (part: any, index: number) =>
+            `*ITEM ${index + 1}*\nQuantidade: *${quantityValue(Number(part.qty) || 0)}*\nDescrição: *${part.item}*\nMarca: ${part.brand || "Não informada"}\nCódigo: ${part.code || "Não informado"}`,
+        )
+        .join("\n\n")
+    : "Nenhuma peça foi incluída no orçamento.";
+  return `Olá! Poderia me enviar a cotação das peças abaixo, por gentileza?\n\n*VEÍCULO*\nModelo: ${vehicleLabel}\nAno: ${appointment?.vehicleYear || (appointment as any)?.year || "Não informado"}\nPlaca: ${appointment?.plate || "Não informada"}\n\n*PEÇAS PARA COTAÇÃO*\n\n${items}`;
 };
 const renderMessageTemplate = (template: string, appointment: Appt) =>
   template
@@ -3654,11 +3674,23 @@ export default function App({ initialState, user, onLogout }: any) {
                         Imprima as peças e a mão de obra para preencher valores, fornecedor e código à mão.
                       </small>
                     </span>
-                    <button type="button" onClick={printManualQuoteWorksheet}>
-                      🖨 Imprimir folha para cotação
-                    </button>
+                    <div className="manual-quote-actions">
+                      <button type="button" onClick={() => {
+                        if (!parts.some((part: any) => String(part?.item ?? "").trim() && Number(part?.qty) > 0)) {
+                          alert("Inclua ao menos uma peça antes de preparar a cotação para o fornecedor.");
+                          return;
+                        }
+                        setMessagePhone("");
+                        setMessage(supplierQuoteMessage(activeAppointment, parts));
+                      }}>
+                        💬 Cotação de peças para fornecedor
+                      </button>
+                      <button type="button" onClick={printManualQuoteWorksheet}>
+                        🖨 Imprimir folha para cotação
+                      </button>
+                    </div>
                   </div>
-                  <style>{`.budget-evaluation-picker{margin:0 0 12px;padding:11px 12px;border:1px solid #b9cde5;border-radius:9px;background:#f4f8fd}.budget-evaluation-picker>button{border:0;border-radius:7px;padding:8px 10px;background:#172b44;color:#fff;font-weight:900;cursor:pointer}.budget-evaluation-picker>small{margin-left:10px;color:#526274;font-size:11px}.budget-evaluation-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:290px;overflow:auto;margin-top:10px}.budget-evaluation-options>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #d5e0eb;border-radius:7px;background:#fff}.budget-evaluation-options>div.included{background:#edf8f0;border-color:#a9d7b7}.budget-evaluation-options span{display:grid;gap:3px;min-width:0}.budget-evaluation-options b{font-size:12px}.budget-evaluation-options small{overflow-wrap:anywhere;color:#607085;font-size:10px}.budget-evaluation-options button{flex:0 0 auto;border:1px solid #7c95ae;border-radius:6px;padding:6px 8px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.budget-evaluation-options button:disabled{opacity:.65;cursor:default}.manual-quote-print{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0;padding:12px 14px;border:1px solid #b9cde5;border-radius:10px;background:#f4f8fd}.manual-quote-print span{display:grid;gap:3px}.manual-quote-print b{color:#172b44;font-size:13px}.manual-quote-print small{color:#526274;font-size:11px}.manual-quote-print button{border:0;border-radius:8px;padding:10px 12px;background:#172b44;color:#fff;font-size:12px;font-weight:900;white-space:nowrap;cursor:pointer}.app.dark .manual-quote-print{background:#172231;border-color:#40536a}.app.dark .manual-quote-print b{color:#fff}@media(max-width:650px){.budget-evaluation-options{grid-template-columns:1fr}.budget-evaluation-picker>small{display:block;margin:8px 0 0}.manual-quote-print{align-items:stretch;flex-direction:column}.manual-quote-print button{width:100%}}`}</style>
+                  <style>{`.budget-evaluation-picker{margin:0 0 12px;padding:11px 12px;border:1px solid #b9cde5;border-radius:9px;background:#f4f8fd}.budget-evaluation-picker>button{border:0;border-radius:7px;padding:8px 10px;background:#172b44;color:#fff;font-weight:900;cursor:pointer}.budget-evaluation-picker>small{margin-left:10px;color:#526274;font-size:11px}.budget-evaluation-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:290px;overflow:auto;margin-top:10px}.budget-evaluation-options>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #d5e0eb;border-radius:7px;background:#fff}.budget-evaluation-options>div.included{background:#edf8f0;border-color:#a9d7b7}.budget-evaluation-options span{display:grid;gap:3px;min-width:0}.budget-evaluation-options b{font-size:12px}.budget-evaluation-options small{overflow-wrap:anywhere;color:#607085;font-size:10px}.budget-evaluation-options button{flex:0 0 auto;border:1px solid #7c95ae;border-radius:6px;padding:6px 8px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.budget-evaluation-options button:disabled{opacity:.65;cursor:default}.manual-quote-print{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0;padding:12px 14px;border:1px solid #b9cde5;border-radius:10px;background:#f4f8fd}.manual-quote-print span{display:grid;gap:3px}.manual-quote-print b{color:#172b44;font-size:13px}.manual-quote-print small{color:#526274;font-size:11px}.manual-quote-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.manual-quote-print button{border:0;border-radius:8px;padding:10px 12px;background:#172b44;color:#fff;font-size:12px;font-weight:900;white-space:nowrap;cursor:pointer}.app.dark .manual-quote-print{background:#172231;border-color:#40536a}.app.dark .manual-quote-print b{color:#fff}@media(max-width:650px){.budget-evaluation-options{grid-template-columns:1fr}.budget-evaluation-picker>small{display:block;margin:8px 0 0}.manual-quote-print{align-items:stretch;flex-direction:column}.manual-quote-actions{display:grid}.manual-quote-print button{width:100%}}`}</style>
                   <style>{`.quote-excluded-note{grid-column:2/-1;color:#8a6200!important;font-size:10px!important;font-weight:800}`}</style>
                   <Actions
                     back={() => {
@@ -8033,6 +8065,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
         client: "",
         phone: "",
         vehicle: "",
+        vehicleYear: "",
         vehicleBrand: "",
         vehicleColor: "",
         vehicleBody: "",
@@ -8210,6 +8243,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                           client: appointment.client || f.client,
                           phone: appointment.phone || "",
                           vehicle: appointment.vehicle || "",
+                          vehicleYear: appointment.vehicleYear || "",
                           vehicleBrand: appointment.vehicleBrand || "",
                           vehicleColor: appointment.vehicleColor || "",
                           vehicleBody: appointment.vehicleBody || "",
@@ -8386,6 +8420,16 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
               value={f.vehicleBrand || ""}
               onChange={(e) => setF({ ...f, vehicleBrand: e.target.value })}
               placeholder="Ex.: Volkswagen"
+            />
+          </label>
+          <label>
+            Ano do veículo
+            <input
+              inputMode="numeric"
+              maxLength={4}
+              value={f.vehicleYear || ""}
+              onChange={(e) => setF({ ...f, vehicleYear: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+              placeholder="Ex.: 2020"
             />
           </label>
           <label>
@@ -8916,6 +8960,12 @@ function PreAttendancePrintSheet({
     .filter((item) => item.id !== appointment.id && item.status === "servico" && sameVehicleOrClient(item) && (!appointment.date || item.date <= appointment.date))
     .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
   const lastCompletedService = previousCompletedServices.find((item) => item.id === reviewReferenceId) ?? previousCompletedServices[0];
+  const lastServiceDate = lastCompletedService?.date
+    ? new Date(`${lastCompletedService.date}T12:00:00`).toLocaleDateString("pt-BR")
+    : "Não informada";
+  const lastServiceExitDate = lastCompletedService?.conference?.finalizedAt
+    ? new Date(lastCompletedService.conference.finalizedAt).toLocaleDateString("pt-BR")
+    : lastServiceDate;
   const lastServiceDescriptions = lastCompletedService
     ? [
         ...(lastCompletedService.budget?.parts ?? [])
@@ -8973,14 +9023,14 @@ function PreAttendancePrintSheet({
       </div>
       <h2>Relato informado pelo cliente</h2>
       <div className="pre-attendance-note">{preAttendanceCustomerReport}</div>
-      {appointment.type === "revisao" && (
+      {(appointment.type === "revisao" || appointment.type === "retorno") && (
         <>
           <h2>Último serviço executado</h2>
           <div className="pre-attendance-last-service">
-            <b>REVISÃO 30 DIAS — itens do atendimento anterior</b>
+            <b>{appointment.type === "revisao" ? "REVISÃO 30 DIAS — itens do atendimento anterior" : "RETORNO — itens do atendimento anterior"}</b>
             {lastCompletedService ? (
               <small>
-                Atendimento de {new Date(`${lastCompletedService.date}T12:00:00`).toLocaleDateString("pt-BR")} · {lastCompletedService.vehicle || "Veículo não informado"}
+                Serviço executado: {lastServiceDate} · Saída da oficina: {lastServiceExitDate} · Km registrado: {lastCompletedService.km || "não informado"}
               </small>
             ) : null}
             {lastServiceDescriptions.length ? (
