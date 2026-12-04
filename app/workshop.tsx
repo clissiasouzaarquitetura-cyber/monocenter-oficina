@@ -1062,6 +1062,7 @@ export default function App({ initialState, user, onLogout }: any) {
     [budgetReviewCopied, setBudgetReviewCopied] = useState(false);
   const [budgetEvaluationPickerOpen, setBudgetEvaluationPickerOpen] = useState(false);
   const [budgetEditMode, setBudgetEditMode] = useState(false);
+  const [approvedPartsAdditionMode, setApprovedPartsAdditionMode] = useState(false);
   const firstSave = useRef(true),
     skipSave = useRef(false),
     syncBlockedUntil = useRef(0),
@@ -2808,22 +2809,25 @@ export default function App({ initialState, user, onLogout }: any) {
               )}
               {view === "orcamento" && budgetEditMode && (
                 <section className="budget-edit-page">
-                  <style>{`.budget-edit-page{max-width:1120px;margin:0 auto;padding:8px 0 28px}.budget-edit-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:8px 0 16px}.budget-edit-head h2{margin:0;color:#172033}.budget-edit-head p{margin:5px 0 0;color:#637085}.budget-edit-section{border:1px solid #dce3eb;border-radius:14px;background:#fff;margin:13px 0;overflow:hidden;box-shadow:0 2px 7px #1720330d}.budget-edit-section h3{margin:0;padding:12px 16px;background:#f4f7fa;color:#172033;font-size:16px}.budget-edit-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 118px 120px 42px;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid #edf0f3}.budget-edit-row .budget-edit-name{font-weight:800;color:#27354c}.budget-edit-row small{display:block;color:#738096;margin-top:2px}.budget-edit-row input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccd5e0;border-radius:7px}.budget-edit-row label{font-size:10px;font-weight:850;color:#627087}.budget-edit-price{background:#fff9dd!important;border-color:#d7aa18!important;font-weight:850;color:#172033}.budget-edit-empty{padding:14px 16px;color:#7a8797;font-size:13px}.budget-edit-trash{border:0;border-radius:8px;background:#fff0f1;color:#bb2535;font-size:18px;line-height:32px;height:34px;cursor:pointer}.budget-edit-add{margin:12px 16px;padding:9px 12px;border-radius:8px;border:1px solid #2f78b7;background:#f2f8fd;color:#14578d;font-weight:800;cursor:pointer}.budget-edit-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}.budget-edit-actions button{padding:12px 16px;border-radius:9px;border:1px solid #b8c3d0;background:#fff;font-weight:850;cursor:pointer}.budget-edit-actions .primary{background:#2b9d54;color:#fff;border-color:#237f43}@media(max-width:620px){.budget-edit-head{display:block}.budget-edit-head button{margin-top:12px}.budget-edit-row{grid-template-columns:minmax(0,1fr) 36px}.budget-edit-row input,.budget-edit-row label{grid-column:1}.budget-edit-row b{grid-column:1}.budget-edit-trash{grid-column:2;grid-row:1 / span 4}.budget-edit-actions{flex-direction:column}.budget-edit-actions button{width:100%}}`}</style>
+                  <style>{`.budget-edit-page{max-width:1120px;margin:0 auto;padding:8px 0 28px}.budget-edit-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:8px 0 16px}.budget-edit-head h2{margin:0;color:#172033}.budget-edit-head p{margin:5px 0 0;color:#637085}.budget-edit-section{border:1px solid #dce3eb;border-radius:14px;background:#fff;margin:13px 0;overflow:hidden;box-shadow:0 2px 7px #1720330d}.budget-edit-section h3{margin:0;padding:12px 16px;background:#f4f7fa;color:#172033;font-size:16px}.budget-edit-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 118px 120px 42px;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid #edf0f3}.budget-edit-row .budget-edit-name{font-weight:800;color:#27354c}.budget-edit-row small{display:block;color:#738096;margin-top:2px}.budget-edit-row input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccd5e0;border-radius:7px}.budget-edit-row label{font-size:10px;font-weight:850;color:#627087}.budget-edit-price{background:#fff9dd!important;border-color:#d7aa18!important;font-weight:850;color:#172033}.budget-edit-empty{padding:14px 16px;color:#7a8797;font-size:13px}.budget-edit-trash{border:0;border-radius:8px;background:#fff0f1;color:#bb2535;font-size:18px;line-height:32px;height:34px;cursor:pointer}.budget-edit-add-row{display:flex;flex-wrap:wrap;gap:0}.budget-edit-add{margin:12px 16px;padding:9px 12px;border-radius:8px;border:1px solid #2f78b7;background:#f2f8fd;color:#14578d;font-weight:800;cursor:pointer}.budget-edit-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}.budget-edit-actions button{padding:12px 16px;border-radius:9px;border:1px solid #b8c3d0;background:#fff;font-weight:850;cursor:pointer}.budget-edit-actions .primary{background:#2b9d54;color:#fff;border-color:#237f43}@media(max-width:620px){.budget-edit-head{display:block}.budget-edit-head button{margin-top:12px}.budget-edit-row{grid-template-columns:minmax(0,1fr) 36px}.budget-edit-row input,.budget-edit-row label{grid-column:1}.budget-edit-row b{grid-column:1}.budget-edit-trash{grid-column:2;grid-row:1 / span 4}.budget-edit-actions{flex-direction:column}.budget-edit-actions button{width:100%}}`}</style>
                   <div className="budget-edit-head">
-                    <div><h2>Alterar orçamento</h2><p>Revise os itens por categoria. A lixeira sempre pede uma observação antes de retirar.</p></div>
-                    <button type="button" onClick={() => { setBudgetEditMode(false); setView("orcamento"); scrollTo(0, 0); }}>Voltar à tela de orçamento</button>
+                    <div><h2>{approvedPartsAdditionMode ? "Incluir peças no orçamento aprovado" : "Alterar orçamento"}</h2><p>{approvedPartsAdditionMode ? "As peças já aprovadas permanecem no orçamento. Inclua abaixo somente as novas peças e salve para atualizar o total." : "Revise os itens por categoria. A lixeira sempre pede uma observação antes de retirar."}</p></div>
+                    <button type="button" onClick={() => { setBudgetEditMode(false); setApprovedPartsAdditionMode(false); setView("orcamento"); scrollTo(0, 0); }}>Voltar à tela de orçamento</button>
                   </div>
                   <section className="budget-edit-section">
                     <h3>Peças</h3>
                     {parts.length === 0 && <div className="budget-edit-empty">Nenhuma peça incluída.</div>}
                     {parts.map((part: any, index: number) => <div className="budget-edit-row" key={`part-${index}`}>
-                      <span className="budget-edit-name">{part.item || "Peça sem descrição"}<small>{[part.brand, part.supplier, part.code].filter(Boolean).join(" · ") || "Sem marca, fornecedor ou código"}</small></span>
+                      {part.manual && !part.item ? <label className="budget-edit-name">Descrição da peça<input aria-label="Descrição da nova peça" placeholder="Ex.: Amortecedor dianteiro Kayaba" value={part.item || ""} onChange={(e) => setParts((current: any[]) => current.map((item, itemIndex) => itemIndex === index ? { ...item, item: titleCase(e.target.value) } : item))} /></label> : <span className="budget-edit-name">{part.item || "Peça sem descrição"}<small>{[part.brand, part.supplier, part.code].filter(Boolean).join(" · ") || "Sem marca, fornecedor ou código"}</small></span>}
                       <input aria-label={`Quantidade de ${part.item || "peça"}`} type="number" min="1" value={part.qty || ""} onChange={(e) => setParts((current: any[]) => current.map((item, itemIndex) => itemIndex === index ? { ...item, qty: +e.target.value } : item))} />
                       <label>Valor unitário R$<input className="budget-edit-price" aria-label={`Valor unitário de ${part.item || "peça"}`} type="number" min="0" step="0.01" inputMode="decimal" value={cashSaleOf(part, roundStep) || ""} onChange={(e) => { const value = +e.target.value; setParts((current: any[]) => current.map((item, itemIndex) => itemIndex === index ? { ...item, saleOverride: value, margin: item.cost > 0 ? Math.round((value / item.cost - 1) * 100) : 0 } : item)); }} /></label>
                       <b>{brl((part.qty || 0) * saleOf(part, roundStep))}</b>
                       <button type="button" className="budget-edit-trash" title="Excluir peça" aria-label={`Excluir ${part.item || "peça"}`} onClick={() => removeBudgetPart(part, index)}>🗑</button>
                     </div>)}
-                    <button type="button" className="budget-edit-add" onClick={() => setBudgetEvaluationPickerOpen((open) => !open)}>{budgetEvaluationPickerOpen ? "Fechar lista da avaliação" : "+ Incluir peça da avaliação inicial"}</button>
+                    <div className="budget-edit-add-row">
+                      <button type="button" className="budget-edit-add" onClick={() => setBudgetEvaluationPickerOpen((open) => !open)}>{budgetEvaluationPickerOpen ? "Fechar lista da avaliação" : "+ Incluir peça da avaliação inicial"}</button>
+                      <button type="button" className="budget-edit-add" onClick={() => setParts((current: any[]) => [...current, { item: "", brand: "", supplier: "", code: "", qty: 1, cost: 0, margin: 0, saleOverride: null, manual: true }])}>+ Inserir nova peça</button>
+                    </div>
                     {budgetEvaluationPickerOpen && <div className="budget-evaluation-options">{evaluationBudgetItems.map((entry) => {
                       const alreadyInBudget = parts.some((part: any) => evaluationIndexForPart(part) === entry.index || String(part.item ?? "").trim().toLocaleUpperCase("pt-BR") === entry.name.trim().toLocaleUpperCase("pt-BR"));
                       return <div className={alreadyInBudget ? "included" : ""} key={`edit-evaluation-${entry.index}`}><span><b>{entry.name}</b><small>{entry.exclusion ? `Retirado antes: ${entry.exclusion}` : entry.note || "Item da avaliação inicial"}</small></span><button type="button" disabled={alreadyInBudget} onClick={() => { const nextQuoteItems = { ...quoteItems, [entry.index]: true }, nextQuoteExclusions = { ...quoteExclusions }; delete nextQuoteExclusions[entry.index]; setParts((current: any[]) => [...current, { item: titleCase(entry.name), brand: "", supplier: "", code: "", qty: 1, cost: 0, margin: 0, saleOverride: null, manual: false, evaluationIndex: entry.index }]); setQuoteItems(nextQuoteItems); setQuoteExclusions(nextQuoteExclusions); persistEvaluationBudgetSelection(nextQuoteItems, nextQuoteExclusions); }}>{alreadyInBudget ? "Já incluído" : "Incluir"}</button></div>;
@@ -2839,7 +2843,7 @@ export default function App({ initialState, user, onLogout }: any) {
                     {section.services.map((serviceIndex) => <div className="budget-edit-row" key={`service-${serviceIndex}`}><span className="budget-edit-name">{SERVICES[serviceIndex]?.[0]}</span><input aria-label={`Quantidade de ${SERVICES[serviceIndex]?.[0]}`} type="number" min="1" value={serviceQty[serviceIndex] ?? ""} onChange={(e) => setServiceQty((current) => ({ ...current, [serviceIndex]: +e.target.value }))} /><label>Valor unitário R$<input className="budget-edit-price" aria-label={`Valor de ${SERVICES[serviceIndex]?.[0]}`} type="number" min="0" step="0.01" inputMode="decimal" value={servicePrice(serviceIndex, servicePrices) || ""} onChange={(e) => setServicePrices((current) => ({ ...current, [serviceIndex]: +e.target.value }))} /></label><b>{brl((serviceQty[serviceIndex] || 0) * servicePrice(serviceIndex, servicePrices))}</b><button type="button" className="budget-edit-trash" title="Excluir serviço" aria-label={`Excluir ${SERVICES[serviceIndex]?.[0]}`} onClick={() => removeBudgetService(SERVICES[serviceIndex]?.[0] || "este serviço", `service-${serviceIndex}`, () => setSelectedServices((current) => current.filter((value) => value !== serviceIndex)))}>🗑</button></div>)}
                     {section.manual.map(({ service, index }: any) => <div className="budget-edit-row" key={`manual-${index}`}><span className="budget-edit-name">{service.name || "Mão de obra sem descrição"}<small>Serviço manual</small></span><input aria-label={`Quantidade de ${service.name || "serviço manual"}`} type="number" min="1" value={service.qty || ""} onChange={(e) => setManualServices((current: any[]) => current.map((item, itemIndex) => itemIndex === index ? { ...item, qty: +e.target.value } : item))} /><label>Valor unitário R$<input className="budget-edit-price" aria-label={`Valor de ${service.name || "serviço manual"}`} type="number" min="0" step="0.01" inputMode="decimal" value={service.value || ""} onChange={(e) => setManualServices((current: any[]) => current.map((item, itemIndex) => itemIndex === index ? { ...item, value: +e.target.value } : item))} /></label><b>{brl((service.qty || 0) * (service.value || 0))}</b><button type="button" className="budget-edit-trash" title="Excluir serviço" aria-label={`Excluir ${service.name || "serviço manual"}`} onClick={() => removeBudgetService(service.name || "este serviço", `manual-${Date.now()}-${index}`, () => setManualServices((current: any[]) => current.filter((_, itemIndex) => itemIndex !== index)))}>🗑</button></div>)}
                   </section>)}
-                  <div className="budget-edit-actions"><button type="button" onClick={() => { setBudgetEditMode(false); setView("orcamento"); scrollTo(0, 0); }}>Voltar à tela de orçamento</button><button type="button" onClick={() => { setBudgetEditMode(false); setView("proposta"); scrollTo(0, 0); }}>Voltar para proposta</button><button type="button" className="primary" onClick={() => { if (activeAppointment) { const updated = { ...activeAppointment, budget: { ...activeAppointment.budget, parts, selectedServices, serviceQty, servicePrices, serviceCourtesy, manualServices, proposalPaymentOptions, patioNotes, exclusions: budgetExclusions, processStatus }, budgetEditedBy: user.displayName, budgetEditedAt: new Date().toISOString(), lastEditedBy: user.displayName, lastEditedAt: new Date().toISOString(), _updatedAt: Date.now() }; DISPLAY_APPT = updated; setActiveAppointment(updated); setAppointments((current) => current.map((appointment) => appointment.id === updated.id ? updated : appointment)); } setBudgetEditMode(false); setView("proposta"); scrollTo(0, 0); }}>Salvar alterações e voltar à proposta</button></div>
+                  <div className="budget-edit-actions"><button type="button" onClick={() => { setBudgetEditMode(false); setApprovedPartsAdditionMode(false); setView("orcamento"); scrollTo(0, 0); }}>Voltar à tela de orçamento</button><button type="button" onClick={() => { setBudgetEditMode(false); setApprovedPartsAdditionMode(false); setView("proposta"); scrollTo(0, 0); }}>Voltar para proposta</button><button type="button" className="primary" onClick={() => { if (activeAppointment) { const updated = { ...activeAppointment, budget: { ...activeAppointment.budget, parts, selectedServices, serviceQty, servicePrices, serviceCourtesy, manualServices, proposalPaymentOptions, patioNotes, exclusions: budgetExclusions, processStatus }, budgetEditedBy: user.displayName, budgetEditedAt: new Date().toISOString(), lastEditedBy: user.displayName, lastEditedAt: new Date().toISOString(), _updatedAt: Date.now() }; DISPLAY_APPT = updated; setActiveAppointment(updated); setAppointments((current) => current.map((appointment) => appointment.id === updated.id ? updated : appointment)); } setBudgetEditMode(false); setApprovedPartsAdditionMode(false); setView("proposta"); scrollTo(0, 0); }}>{approvedPartsAdditionMode ? "Salvar peças adicionadas e voltar à proposta" : "Salvar alterações e voltar à proposta"}</button></div>
                 </section>
               )}
               {view === "orcamento" && !budgetEditMode && (
@@ -4194,9 +4198,15 @@ export default function App({ initialState, user, onLogout }: any) {
                     </button>
                   </div>
                   <div className="propactions">
-                    <button className="edit-budget-action" onClick={() => { setBudgetEditMode(true); setView("orcamento"); scrollTo(0, 0); }}>
-                      ✎ Alterar orçamento
-                    </button>
+                    {activeAppointment?.status === "servico" || activeAppointment?.budget?.processStatus === "Finalizado" ? (
+                      <button className="edit-budget-action" onClick={() => { setApprovedPartsAdditionMode(true); setBudgetEditMode(true); setView("orcamento"); scrollTo(0, 0); }}>
+                        + Incluir peças no orçamento aprovado
+                      </button>
+                    ) : (
+                      <button className="edit-budget-action" onClick={() => { setApprovedPartsAdditionMode(false); setBudgetEditMode(true); setView("orcamento"); scrollTo(0, 0); }}>
+                        ✎ Alterar orçamento
+                      </button>
+                    )}
                     <details className="proposal-print-menu">
                       <summary>🖨 Impressão</summary>
                       <div>
@@ -9039,6 +9049,15 @@ function PrintDocuments({
           : status[i + 1] === "r"
             ? "Troca urgente"
             : "Não avaliado";
+  const savedEvaluationNotes = a.evaluation?.notes ?? evaluationNotes ?? {};
+  const evaluationObservationsForPrint = Object.entries(savedEvaluationNotes)
+    .map(([itemIndex, note]) => {
+      const text = String(note ?? "").trim();
+      if (!text) return "";
+      const itemName = ITEMS[Number(itemIndex) - 1] ?? `Item ${itemIndex}`;
+      return `${itemName}: ${text}`;
+    })
+    .filter(Boolean);
   return (
     <div className="print-documents">
       <style>{`
@@ -9280,6 +9299,7 @@ function PrintDocuments({
             {patioNotes?.trim() ||
               "Conferir todas as peças e quantidades antes de iniciar. Registrar qualquer divergência."}
           </p>
+          {evaluationObservationsForPrint.length > 0 && <><b>Observações registradas na avaliação</b><p>{evaluationObservationsForPrint.join("\n")}</p></>}
         </div>
       </section>
       <section className="a4 proposal-a4">
@@ -9362,6 +9382,7 @@ function PrintDocuments({
           <p>{a.note?.trim() || "Não informado."}</p>
           <b>Observações para o pátio</b>
           <p>{patioNotes?.trim() || "Sem observações adicionais."}</p>
+          {evaluationObservationsForPrint.length > 0 && <><b>Observações registradas na avaliação</b><p>{evaluationObservationsForPrint.join("\n")}</p></>}
         </div>
         <div className="print-footer" style={{ fontSize: footerSize }}>
           Documento destinado à execução dos serviços. Valores não exibidos.
