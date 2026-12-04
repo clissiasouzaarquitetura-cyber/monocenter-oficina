@@ -314,6 +314,12 @@ const REVIEW_ITEMS = [
   "Teste de rodagem",
 ];
 const REVIEW_TECHNICIANS = ["Saulo", "Tiago", "Divair", "Vitor"] as const;
+const RETURN_CHECK_ITEMS = [
+  "Alinhamento conferido",
+  "Balanceamento conferido",
+  "Suspensão e direção conferidas",
+  "Teste de rodagem realizado",
+];
 type ReviewState = {
   previousId?: number;
   reference: string;
@@ -324,6 +330,12 @@ type ReviewState = {
     | "Encaminhar para nova avaliação";
   notes: string;
   reviewer: string;
+  completedAt?: string;
+};
+type ReturnVisitState = {
+  checks: Record<string, boolean>;
+  notes: string;
+  technician: string;
   completedAt?: string;
 };
 type EvaluationState = {
@@ -403,6 +415,7 @@ type View =
   | "geometria"
   | "torque"
   | "revisao"
+  | "retorno"
   | "compras"
   | "orcamentos_abertos"
   | "relatorios"
@@ -477,6 +490,7 @@ type Appt = {
   status: "agendado" | "avaliou" | "servico" | "faltou";
   tech?: string;
   review?: ReviewState;
+  returnVisit?: ReturnVisitState;
   evaluation?: EvaluationState;
   budget?: BudgetState;
   conference?: {
@@ -690,6 +704,8 @@ const conferenceStarted = (a: Appt) =>
 const completedAttendanceLabel = (a: Appt) => {
   if (a.type === "revisao" && !a.reviewWithService)
     return "Atendimento finalizado (Revisão 30 dias)";
+  if (a.type === "retorno" && a.returnVisit)
+    return "Atendimento finalizado (Retorno conferido)";
   if (a.status === "servico")
     return "Atendimento finalizado (Serviço executado)";
   return "Atendimento finalizado (Avaliação)";
@@ -1993,6 +2009,7 @@ export default function App({ initialState, user, onLogout }: any) {
               if (
                 a.type !== "bloqueio" &&
                 a.type !== "revisao" &&
+                a.type !== "retorno" &&
                 a.status === "agendado" &&
                 !a.serviceScheduled &&
                 a.budget?.processStatus !== "Finalizado" &&
@@ -2009,6 +2026,7 @@ export default function App({ initialState, user, onLogout }: any) {
                   !a.startedAt &&
                   a.status === "agendado" &&
                   a.type !== "revisao" &&
+                  a.type !== "retorno" &&
                   a.type !== "bloqueio",
                 opened: Appt = shouldStart
                   ? {
@@ -2091,6 +2109,8 @@ export default function App({ initialState, user, onLogout }: any) {
                   ? "proposta"
                   : a.type === "revisao" && !a.review
                     ? "revisao"
+                    : a.type === "retorno" && !a.returnVisit
+                      ? "retorno"
                     : a.budget?.processStatus === "Finalizado"
                       ? "atendimento"
                       : opened.status === "servico"
@@ -2396,6 +2416,81 @@ export default function App({ initialState, user, onLogout }: any) {
                 setStarted(updated.startedAt ?? "");
                 if (!withService) setProcessStatus("Finalizado");
                 setView(withService ? "avaliacao" : "agenda");
+                scrollTo(0, 0);
+              }}
+            />
+          </section>
+        )}
+        {view === "retorno" && activeAppointment && (
+          <section className="page">
+            <Vehicle />
+            <ReturnVisitScreen
+              appointment={activeAppointment}
+              onBack={() => {
+                if (
+                  confirm(
+                    "Você já salvou a conferência do retorno?\n\nOK: sair para a agenda.\nCancelar: continuar nesta tela para salvar.",
+                  )
+                )
+                  go("agenda");
+              }}
+              onSave={(returnVisit: ReturnVisitState) => {
+                syncBlockedUntil.current = Date.now() + 4000;
+                const finishedAt = new Date().toISOString();
+                const updated: Appt = {
+                  ...activeAppointment,
+                  status: "servico",
+                  inProgress: false,
+                  startedAt:
+                    activeAppointment.startedAt ||
+                    new Date().toLocaleTimeString("pt-BR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                  returnVisit,
+                  budget: activeAppointment.budget
+                    ? {
+                        ...activeAppointment.budget,
+                        processStatus: "Finalizado",
+                      }
+                    : activeAppointment.budget,
+                  conference: {
+                    checks: activeAppointment.conference?.checks ?? {},
+                    geometry: activeAppointment.conference?.geometry ?? {},
+                    finalizedAt: finishedAt,
+                    finalizedBy: user.displayName,
+                    finalization: {
+                      serviceCompleted: true,
+                      vehicleReleased: true,
+                      clientOriented: true,
+                      note: returnVisit.notes,
+                      technician:
+                        returnVisit.technician ||
+                        activeAppointment.tech ||
+                        user.displayName,
+                      executor:
+                        returnVisit.technician ||
+                        activeAppointment.tech ||
+                        user.displayName,
+                      checker: user.displayName,
+                    },
+                  },
+                  lastEditedBy: user.displayName,
+                  lastEditedAt: finishedAt,
+                  _updatedAt: Date.now(),
+                };
+                DISPLAY_APPT = updated;
+                setActiveAppointment(updated);
+                setAppointments((list) =>
+                  list.map((a) => (a.id === updated.id ? updated : a)),
+                );
+                setSavedAt(
+                  new Date().toLocaleTimeString("pt-BR", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                );
+                setView("agenda");
                 scrollTo(0, 0);
               }}
             />
@@ -4915,6 +5010,8 @@ export default function App({ initialState, user, onLogout }: any) {
               setView(
                 a.type === "revisao" && !a.review
                   ? "revisao"
+                  : a.type === "retorno" && !a.returnVisit
+                    ? "retorno"
                   : a.budget?.processStatus === "Finalizado"
                     ? "atendimento"
                     : a.status === "servico"
@@ -7595,6 +7692,106 @@ function ReviewScreen({
     </>
   );
 }
+
+function ReturnVisitScreen({ appointment, onBack, onSave }: any) {
+  const saved = appointment.returnVisit as ReturnVisitState | undefined;
+  const [checks, setReturnChecks] = useState<Record<string, boolean>>(
+    saved?.checks ?? {},
+  );
+  const [notes, setNotes] = useState(saved?.notes ?? appointment.note ?? "");
+  const [technician, setTechnician] = useState(
+    saved?.technician ?? appointment.tech ?? "",
+  );
+  const checkedCount = RETURN_CHECK_ITEMS.filter((item) => checks[item]).length;
+  return (
+    <>
+      <style>{`
+        .return-visit-card{max-width:900px;margin:18px auto;padding:22px}
+        .return-visit-card h2{margin:0;color:#172033}
+        .return-visit-help{margin:7px 0 17px;color:#53657a}
+        .return-visit-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+        .return-visit-checks button{display:flex;align-items:center;gap:10px;border:1px solid #d0dbe5;border-radius:9px;padding:13px;background:#fff;color:#25364b;font-size:14px;font-weight:800;text-align:left;cursor:pointer}
+        .return-visit-checks button span{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#edf1f5;color:#65778a;font-weight:950}
+        .return-visit-checks button.selected{border-color:#ef8a31;background:#fff4e9;color:#9a4200}
+        .return-visit-checks button.selected span{background:#f97316;color:#fff}
+        .return-visit-card textarea{min-height:100px;resize:vertical}
+        @media(max-width:650px){.return-visit-card{margin:10px;padding:15px}.return-visit-checks{grid-template-columns:1fr}.return-visit-checks button{font-size:13px}}
+      `}</style>
+      <div className="review-banner return-banner">
+        <span>
+          <b>Retorno — conferência do veículo</b>
+          <small>
+            Registre somente o que foi verificado no retorno. Não é necessário abrir a avaliação técnica.
+          </small>
+        </span>
+        <strong>{saved ? "RETORNO SALVO" : "EM CONFERÊNCIA"}</strong>
+      </div>
+      <div className="review-card return-visit-card">
+        <h2>O que foi conferido?</h2>
+        <p className="return-visit-help">
+          Marque os itens realizados e registre a observação do retorno.
+        </p>
+        <div className="return-visit-checks">
+          {RETURN_CHECK_ITEMS.map((item) => (
+            <button
+              type="button"
+              key={item}
+              className={checks[item] ? "selected" : ""}
+              onClick={() =>
+                setReturnChecks((current) => ({
+                  ...current,
+                  [item]: !current[item],
+                }))
+              }
+            >
+              <span>{checks[item] ? "✓" : "○"}</span>
+              {item}
+            </button>
+          ))}
+        </div>
+        <div className="review-grid final-review">
+          <label>
+            Responsável pela conferência
+            <input
+              value={technician}
+              onChange={(e) => setTechnician(e.target.value)}
+              placeholder="Nome de quem conferiu"
+            />
+          </label>
+          <label className="wide">
+            Observação do retorno
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ex.: alinhamento conferido, veículo liberado sem observações."
+            />
+          </label>
+        </div>
+        <div className="review-actions">
+          <button onClick={onBack}>← Voltar à agenda</button>
+          <button
+            className="primary"
+            onClick={() => {
+              if (!checkedCount) {
+                alert("Marque ao menos uma verificação antes de finalizar o retorno.");
+                return;
+              }
+              onSave({
+                checks,
+                notes: notes.trim(),
+                technician: technician.trim(),
+                completedAt: new Date().toLocaleString("pt-BR"),
+              } satisfies ReturnVisitState);
+            }}
+          >
+            Salvar retorno e finalizar
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function AttendancePreviewModal({ appointment, roundStep, close, openEntryChecklist }: any) {
   const budget = appointment.budget as BudgetState | undefined,
     evaluationRows = [...ITEMS, ...(appointment.evaluation?.custom ?? [])]
