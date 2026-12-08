@@ -575,6 +575,18 @@ const iso = (d: Date) =>
       month: "long",
       year: "numeric",
     });
+const deliveryDateToIso = (value: string) => {
+  const text = String(value ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const match = text.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+  if (!match) return "";
+  const [, day, month, year] = match;
+  const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const date = new Date(`${iso}T12:00:00`);
+  return !Number.isNaN(date.getTime()) && date.getDate() === Number(day) && date.getMonth() + 1 === Number(month)
+    ? iso
+    : "";
+};
 const titleCase = (value: string) =>
   value
     .toLocaleLowerCase("pt-BR")
@@ -4354,6 +4366,19 @@ export default function App({ initialState, user, onLogout }: any) {
                           alert("Selecione um atendimento antes de aprovar o serviço.");
                           return;
                         }
+                        const deliveryAnswer = window.prompt(
+                          "Data prevista de entrega do veículo\n\nInforme no formato dd/mm/aaaa. Se ainda não houver previsão, deixe em branco e confirme.",
+                          activeAppointment.serviceTimeDate
+                            ? new Date(`${activeAppointment.serviceTimeDate}T12:00:00`).toLocaleDateString("pt-BR")
+                            : "",
+                        );
+                        const deliveryDate = deliveryAnswer?.trim()
+                          ? deliveryDateToIso(deliveryAnswer)
+                          : "";
+                        if (deliveryAnswer?.trim() && !deliveryDate) {
+                          alert("Informe uma data válida no formato dd/mm/aaaa.");
+                          return;
+                        }
                         const budget: BudgetState = {
                           parts,
                           selectedServices,
@@ -4370,6 +4395,13 @@ export default function App({ initialState, user, onLogout }: any) {
                         };
                         const updated: Appt = {
                           ...activeAppointment,
+                          ...(deliveryDate
+                            ? {
+                                serviceTimeMode: "date" as const,
+                                serviceTimeDate: deliveryDate,
+                                serviceTimeDuration: "",
+                              }
+                            : {}),
                           status: "servico",
                           inProgress: true,
                           budget,
