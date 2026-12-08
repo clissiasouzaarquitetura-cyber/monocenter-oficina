@@ -9042,6 +9042,13 @@ function PrintDocuments({
       );
       return matches.length ? matches[matches.length - 1][1] : "";
     })(),
+    patioServiceForecast = a.serviceTimeDate
+      ? `Data prevista de conclusão: ${fmt(a.serviceTimeDate)}`
+      : String(a.serviceTimeDuration ?? "").trim()
+        ? `Tempo previsto do serviço: ${String(a.serviceTimeDuration).trim()}`
+        : deliveryDate
+          ? `Data prevista de entrega: ${deliveryDate}`
+          : "",
     state = (i: number) =>
       status[i + 1] === "g"
         ? "Bom estado"
@@ -9326,10 +9333,10 @@ function PrintDocuments({
             {appointmentDate}
           </span>
         </div>
-        {deliveryDate && (
+        {patioServiceForecast && (
           <div className="print-delivery-date">
-            <b>Data prevista de entrega</b>
-            <strong>{deliveryDate}</strong>
+            <b>Previsão do serviço</b>
+            <strong>{patioServiceForecast}</strong>
           </div>
         )}
         {budgetApproved && (
