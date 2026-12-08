@@ -314,12 +314,6 @@ const REVIEW_ITEMS = [
   "Teste de rodagem",
 ];
 const REVIEW_TECHNICIANS = ["Saulo", "Tiago", "Divair", "Vitor"] as const;
-const RETURN_CHECK_ITEMS = [
-  "Alinhamento conferido",
-  "Balanceamento conferido",
-  "Suspensão e direção conferidas",
-  "Teste de rodagem realizado",
-];
 type ReviewState = {
   previousId?: number;
   reference: string;
@@ -330,12 +324,6 @@ type ReviewState = {
     | "Encaminhar para nova avaliação";
   notes: string;
   reviewer: string;
-  completedAt?: string;
-};
-type ReturnVisitState = {
-  checks: Record<string, boolean>;
-  notes: string;
-  technician: string;
   completedAt?: string;
 };
 type EvaluationState = {
@@ -415,7 +403,6 @@ type View =
   | "geometria"
   | "torque"
   | "revisao"
-  | "retorno"
   | "compras"
   | "orcamentos_abertos"
   | "relatorios"
@@ -470,7 +457,6 @@ type Appt = {
   client: string;
   phone: string;
   vehicle: string;
-  vehicleYear?: string;
   vehicleBrand?: string;
   vehicleColor?: string;
   vehicleBody?: string;
@@ -490,7 +476,6 @@ type Appt = {
   status: "agendado" | "avaliou" | "servico" | "faltou";
   tech?: string;
   review?: ReviewState;
-  returnVisit?: ReturnVisitState;
   evaluation?: EvaluationState;
   budget?: BudgetState;
   conference?: {
@@ -622,13 +607,14 @@ const withMonocenterLocation = (text: string) => {
   return `${base}\n\n📍 Nossa localização:\n${MONOCENTER_LOCATION_LINK}`;
 };
 const serviceTimeMessage = (appointment: Appt) => {
-  if (
-    appointment.serviceTimeMode === "duration" &&
-    appointment.serviceTimeDuration?.trim()
-  ) {
-    return `⏳ Tempo previsto do serviço: *${appointment.serviceTimeDuration.trim()}*`;
+  // Atendimentos criados em versões anteriores podem ter o texto/data
+  // preenchido sem o seletor de modo gravado. Prioriza o conteúdo para que
+  // a previsão nunca deixe de acompanhar a mensagem ao cliente.
+  const duration = String(appointment.serviceTimeDuration ?? "").trim();
+  if (duration) {
+    return `⏳ Tempo previsto do serviço: *${duration}*`;
   }
-  if (appointment.serviceTimeMode === "date" && appointment.serviceTimeDate) {
+  if (appointment.serviceTimeDate) {
     return `📅 Previsão de conclusão: *${fmt(appointment.serviceTimeDate)}*`;
   }
   return "";
@@ -660,25 +646,6 @@ const groupMessageParts = (parts: any[], step: number) => {
   }
   return [...grouped.values()];
 };
-// Para fornecedor, cada linha do orçamento precisa ser mantida separada:
-// duas peças iguais podem ter marca, código ou disponibilidade diferentes.
-const supplierQuoteMessage = (appointment: Appt | null, parts: any[]) => {
-  const quoteParts = (parts ?? []).filter(
-    (part: any) => String(part?.item ?? "").trim() && Number(part?.qty) > 0,
-  );
-  const vehicleLabel = [appointment?.vehicle, appointment?.vehicleBrand]
-    .filter(Boolean)
-    .join(" · ") || "Não informado";
-  const items = quoteParts.length
-    ? quoteParts
-        .map(
-          (part: any, index: number) =>
-            `*ITEM ${index + 1}*\nQuantidade: *${quantityValue(Number(part.qty) || 0)}*\nDescrição: *${part.item}*\nMarca: ${part.brand || "Não informada"}\nCódigo: ${part.code || "Não informado"}`,
-        )
-        .join("\n\n")
-    : "Nenhuma peça foi incluída no orçamento.";
-  return `Olá! Poderia me enviar a cotação das peças abaixo, por gentileza?\n\n*VEÍCULO*\nModelo: ${vehicleLabel}\nAno: ${appointment?.vehicleYear || (appointment as any)?.year || "Não informado"}\nPlaca: ${appointment?.plate || "Não informada"}\n\n*PEÇAS PARA COTAÇÃO*\n\n${items}`;
-};
 const renderMessageTemplate = (template: string, appointment: Appt) =>
   template
     .replaceAll("{cliente}", appointment.client || "Cliente")
@@ -704,8 +671,6 @@ const conferenceStarted = (a: Appt) =>
 const completedAttendanceLabel = (a: Appt) => {
   if (a.type === "revisao" && !a.reviewWithService)
     return "Atendimento finalizado (Revisão 30 dias)";
-  if (a.type === "retorno" && a.returnVisit)
-    return "Atendimento finalizado (Retorno conferido)";
   if (a.status === "servico")
     return "Atendimento finalizado (Serviço executado)";
   return "Atendimento finalizado (Avaliação)";
@@ -2009,7 +1974,6 @@ export default function App({ initialState, user, onLogout }: any) {
               if (
                 a.type !== "bloqueio" &&
                 a.type !== "revisao" &&
-                a.type !== "retorno" &&
                 a.status === "agendado" &&
                 !a.serviceScheduled &&
                 a.budget?.processStatus !== "Finalizado" &&
@@ -2026,7 +1990,6 @@ export default function App({ initialState, user, onLogout }: any) {
                   !a.startedAt &&
                   a.status === "agendado" &&
                   a.type !== "revisao" &&
-                  a.type !== "retorno" &&
                   a.type !== "bloqueio",
                 opened: Appt = shouldStart
                   ? {
@@ -2109,8 +2072,6 @@ export default function App({ initialState, user, onLogout }: any) {
                   ? "proposta"
                   : a.type === "revisao" && !a.review
                     ? "revisao"
-                    : a.type === "retorno" && !a.returnVisit
-                      ? "retorno"
                     : a.budget?.processStatus === "Finalizado"
                       ? "atendimento"
                       : opened.status === "servico"
@@ -2416,81 +2377,6 @@ export default function App({ initialState, user, onLogout }: any) {
                 setStarted(updated.startedAt ?? "");
                 if (!withService) setProcessStatus("Finalizado");
                 setView(withService ? "avaliacao" : "agenda");
-                scrollTo(0, 0);
-              }}
-            />
-          </section>
-        )}
-        {view === "retorno" && activeAppointment && (
-          <section className="page">
-            <Vehicle />
-            <ReturnVisitScreen
-              appointment={activeAppointment}
-              onBack={() => {
-                if (
-                  confirm(
-                    "Você já salvou a conferência do retorno?\n\nOK: sair para a agenda.\nCancelar: continuar nesta tela para salvar.",
-                  )
-                )
-                  go("agenda");
-              }}
-              onSave={(returnVisit: ReturnVisitState) => {
-                syncBlockedUntil.current = Date.now() + 4000;
-                const finishedAt = new Date().toISOString();
-                const updated: Appt = {
-                  ...activeAppointment,
-                  status: "servico",
-                  inProgress: false,
-                  startedAt:
-                    activeAppointment.startedAt ||
-                    new Date().toLocaleTimeString("pt-BR", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    }),
-                  returnVisit,
-                  budget: activeAppointment.budget
-                    ? {
-                        ...activeAppointment.budget,
-                        processStatus: "Finalizado",
-                      }
-                    : activeAppointment.budget,
-                  conference: {
-                    checks: activeAppointment.conference?.checks ?? {},
-                    geometry: activeAppointment.conference?.geometry ?? {},
-                    finalizedAt: finishedAt,
-                    finalizedBy: user.displayName,
-                    finalization: {
-                      serviceCompleted: true,
-                      vehicleReleased: true,
-                      clientOriented: true,
-                      note: returnVisit.notes,
-                      technician:
-                        returnVisit.technician ||
-                        activeAppointment.tech ||
-                        user.displayName,
-                      executor:
-                        returnVisit.technician ||
-                        activeAppointment.tech ||
-                        user.displayName,
-                      checker: user.displayName,
-                    },
-                  },
-                  lastEditedBy: user.displayName,
-                  lastEditedAt: finishedAt,
-                  _updatedAt: Date.now(),
-                };
-                DISPLAY_APPT = updated;
-                setActiveAppointment(updated);
-                setAppointments((list) =>
-                  list.map((a) => (a.id === updated.id ? updated : a)),
-                );
-                setSavedAt(
-                  new Date().toLocaleTimeString("pt-BR", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  }),
-                );
-                setView("agenda");
                 scrollTo(0, 0);
               }}
             />
@@ -3769,23 +3655,11 @@ export default function App({ initialState, user, onLogout }: any) {
                         Imprima as peças e a mão de obra para preencher valores, fornecedor e código à mão.
                       </small>
                     </span>
-                    <div className="manual-quote-actions">
-                      <button type="button" onClick={() => {
-                        if (!parts.some((part: any) => String(part?.item ?? "").trim() && Number(part?.qty) > 0)) {
-                          alert("Inclua ao menos uma peça antes de preparar a cotação para o fornecedor.");
-                          return;
-                        }
-                        setMessagePhone("");
-                        setMessage(supplierQuoteMessage(activeAppointment, parts));
-                      }}>
-                        💬 Cotação de peças para fornecedor
-                      </button>
-                      <button type="button" onClick={printManualQuoteWorksheet}>
-                        🖨 Imprimir folha para cotação
-                      </button>
-                    </div>
+                    <button type="button" onClick={printManualQuoteWorksheet}>
+                      🖨 Imprimir folha para cotação
+                    </button>
                   </div>
-                  <style>{`.budget-evaluation-picker{margin:0 0 12px;padding:11px 12px;border:1px solid #b9cde5;border-radius:9px;background:#f4f8fd}.budget-evaluation-picker>button{border:0;border-radius:7px;padding:8px 10px;background:#172b44;color:#fff;font-weight:900;cursor:pointer}.budget-evaluation-picker>small{margin-left:10px;color:#526274;font-size:11px}.budget-evaluation-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:290px;overflow:auto;margin-top:10px}.budget-evaluation-options>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #d5e0eb;border-radius:7px;background:#fff}.budget-evaluation-options>div.included{background:#edf8f0;border-color:#a9d7b7}.budget-evaluation-options span{display:grid;gap:3px;min-width:0}.budget-evaluation-options b{font-size:12px}.budget-evaluation-options small{overflow-wrap:anywhere;color:#607085;font-size:10px}.budget-evaluation-options button{flex:0 0 auto;border:1px solid #7c95ae;border-radius:6px;padding:6px 8px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.budget-evaluation-options button:disabled{opacity:.65;cursor:default}.manual-quote-print{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0;padding:12px 14px;border:1px solid #b9cde5;border-radius:10px;background:#f4f8fd}.manual-quote-print span{display:grid;gap:3px}.manual-quote-print b{color:#172b44;font-size:13px}.manual-quote-print small{color:#526274;font-size:11px}.manual-quote-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.manual-quote-print button{border:0;border-radius:8px;padding:10px 12px;background:#172b44;color:#fff;font-size:12px;font-weight:900;white-space:nowrap;cursor:pointer}.app.dark .manual-quote-print{background:#172231;border-color:#40536a}.app.dark .manual-quote-print b{color:#fff}@media(max-width:650px){.budget-evaluation-options{grid-template-columns:1fr}.budget-evaluation-picker>small{display:block;margin:8px 0 0}.manual-quote-print{align-items:stretch;flex-direction:column}.manual-quote-actions{display:grid}.manual-quote-print button{width:100%}}`}</style>
+                  <style>{`.budget-evaluation-picker{margin:0 0 12px;padding:11px 12px;border:1px solid #b9cde5;border-radius:9px;background:#f4f8fd}.budget-evaluation-picker>button{border:0;border-radius:7px;padding:8px 10px;background:#172b44;color:#fff;font-weight:900;cursor:pointer}.budget-evaluation-picker>small{margin-left:10px;color:#526274;font-size:11px}.budget-evaluation-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:290px;overflow:auto;margin-top:10px}.budget-evaluation-options>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border:1px solid #d5e0eb;border-radius:7px;background:#fff}.budget-evaluation-options>div.included{background:#edf8f0;border-color:#a9d7b7}.budget-evaluation-options span{display:grid;gap:3px;min-width:0}.budget-evaluation-options b{font-size:12px}.budget-evaluation-options small{overflow-wrap:anywhere;color:#607085;font-size:10px}.budget-evaluation-options button{flex:0 0 auto;border:1px solid #7c95ae;border-radius:6px;padding:6px 8px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.budget-evaluation-options button:disabled{opacity:.65;cursor:default}.manual-quote-print{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0;padding:12px 14px;border:1px solid #b9cde5;border-radius:10px;background:#f4f8fd}.manual-quote-print span{display:grid;gap:3px}.manual-quote-print b{color:#172b44;font-size:13px}.manual-quote-print small{color:#526274;font-size:11px}.manual-quote-print button{border:0;border-radius:8px;padding:10px 12px;background:#172b44;color:#fff;font-size:12px;font-weight:900;white-space:nowrap;cursor:pointer}.app.dark .manual-quote-print{background:#172231;border-color:#40536a}.app.dark .manual-quote-print b{color:#fff}@media(max-width:650px){.budget-evaluation-options{grid-template-columns:1fr}.budget-evaluation-picker>small{display:block;margin:8px 0 0}.manual-quote-print{align-items:stretch;flex-direction:column}.manual-quote-print button{width:100%}}`}</style>
                   <style>{`.quote-excluded-note{grid-column:2/-1;color:#8a6200!important;font-size:10px!important;font-weight:800}`}</style>
                   <Actions
                     back={() => {
@@ -5010,8 +4884,6 @@ export default function App({ initialState, user, onLogout }: any) {
               setView(
                 a.type === "revisao" && !a.review
                   ? "revisao"
-                  : a.type === "retorno" && !a.returnVisit
-                    ? "retorno"
                   : a.budget?.processStatus === "Finalizado"
                     ? "atendimento"
                     : a.status === "servico"
@@ -7692,106 +7564,6 @@ function ReviewScreen({
     </>
   );
 }
-
-function ReturnVisitScreen({ appointment, onBack, onSave }: any) {
-  const saved = appointment.returnVisit as ReturnVisitState | undefined;
-  const [checks, setReturnChecks] = useState<Record<string, boolean>>(
-    saved?.checks ?? {},
-  );
-  const [notes, setNotes] = useState(saved?.notes ?? appointment.note ?? "");
-  const [technician, setTechnician] = useState(
-    saved?.technician ?? appointment.tech ?? "",
-  );
-  const checkedCount = RETURN_CHECK_ITEMS.filter((item) => checks[item]).length;
-  return (
-    <>
-      <style>{`
-        .return-visit-card{max-width:900px;margin:18px auto;padding:22px}
-        .return-visit-card h2{margin:0;color:#172033}
-        .return-visit-help{margin:7px 0 17px;color:#53657a}
-        .return-visit-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
-        .return-visit-checks button{display:flex;align-items:center;gap:10px;border:1px solid #d0dbe5;border-radius:9px;padding:13px;background:#fff;color:#25364b;font-size:14px;font-weight:800;text-align:left;cursor:pointer}
-        .return-visit-checks button span{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#edf1f5;color:#65778a;font-weight:950}
-        .return-visit-checks button.selected{border-color:#ef8a31;background:#fff4e9;color:#9a4200}
-        .return-visit-checks button.selected span{background:#f97316;color:#fff}
-        .return-visit-card textarea{min-height:100px;resize:vertical}
-        @media(max-width:650px){.return-visit-card{margin:10px;padding:15px}.return-visit-checks{grid-template-columns:1fr}.return-visit-checks button{font-size:13px}}
-      `}</style>
-      <div className="review-banner return-banner">
-        <span>
-          <b>Retorno — conferência do veículo</b>
-          <small>
-            Registre somente o que foi verificado no retorno. Não é necessário abrir a avaliação técnica.
-          </small>
-        </span>
-        <strong>{saved ? "RETORNO SALVO" : "EM CONFERÊNCIA"}</strong>
-      </div>
-      <div className="review-card return-visit-card">
-        <h2>O que foi conferido?</h2>
-        <p className="return-visit-help">
-          Marque os itens realizados e registre a observação do retorno.
-        </p>
-        <div className="return-visit-checks">
-          {RETURN_CHECK_ITEMS.map((item) => (
-            <button
-              type="button"
-              key={item}
-              className={checks[item] ? "selected" : ""}
-              onClick={() =>
-                setReturnChecks((current) => ({
-                  ...current,
-                  [item]: !current[item],
-                }))
-              }
-            >
-              <span>{checks[item] ? "✓" : "○"}</span>
-              {item}
-            </button>
-          ))}
-        </div>
-        <div className="review-grid final-review">
-          <label>
-            Responsável pela conferência
-            <input
-              value={technician}
-              onChange={(e) => setTechnician(e.target.value)}
-              placeholder="Nome de quem conferiu"
-            />
-          </label>
-          <label className="wide">
-            Observação do retorno
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ex.: alinhamento conferido, veículo liberado sem observações."
-            />
-          </label>
-        </div>
-        <div className="review-actions">
-          <button onClick={onBack}>← Voltar à agenda</button>
-          <button
-            className="primary"
-            onClick={() => {
-              if (!checkedCount) {
-                alert("Marque ao menos uma verificação antes de finalizar o retorno.");
-                return;
-              }
-              onSave({
-                checks,
-                notes: notes.trim(),
-                technician: technician.trim(),
-                completedAt: new Date().toLocaleString("pt-BR"),
-              } satisfies ReturnVisitState);
-            }}
-          >
-            Salvar retorno e finalizar
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
 function AttendancePreviewModal({ appointment, roundStep, close, openEntryChecklist }: any) {
   const budget = appointment.budget as BudgetState | undefined,
     evaluationRows = [...ITEMS, ...(appointment.evaluation?.custom ?? [])]
@@ -8262,7 +8034,6 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
         client: "",
         phone: "",
         vehicle: "",
-        vehicleYear: "",
         vehicleBrand: "",
         vehicleColor: "",
         vehicleBody: "",
@@ -8440,7 +8211,6 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                           client: appointment.client || f.client,
                           phone: appointment.phone || "",
                           vehicle: appointment.vehicle || "",
-                          vehicleYear: appointment.vehicleYear || "",
                           vehicleBrand: appointment.vehicleBrand || "",
                           vehicleColor: appointment.vehicleColor || "",
                           vehicleBody: appointment.vehicleBody || "",
@@ -8617,16 +8387,6 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
               value={f.vehicleBrand || ""}
               onChange={(e) => setF({ ...f, vehicleBrand: e.target.value })}
               placeholder="Ex.: Volkswagen"
-            />
-          </label>
-          <label>
-            Ano do veículo
-            <input
-              inputMode="numeric"
-              maxLength={4}
-              value={f.vehicleYear || ""}
-              onChange={(e) => setF({ ...f, vehicleYear: e.target.value.replace(/\D/g, "").slice(0, 4) })}
-              placeholder="Ex.: 2020"
             />
           </label>
           <label>
@@ -9157,12 +8917,6 @@ function PreAttendancePrintSheet({
     .filter((item) => item.id !== appointment.id && item.status === "servico" && sameVehicleOrClient(item) && (!appointment.date || item.date <= appointment.date))
     .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
   const lastCompletedService = previousCompletedServices.find((item) => item.id === reviewReferenceId) ?? previousCompletedServices[0];
-  const lastServiceDate = lastCompletedService?.date
-    ? new Date(`${lastCompletedService.date}T12:00:00`).toLocaleDateString("pt-BR")
-    : "Não informada";
-  const lastServiceExitDate = lastCompletedService?.conference?.finalizedAt
-    ? new Date(lastCompletedService.conference.finalizedAt).toLocaleDateString("pt-BR")
-    : lastServiceDate;
   const lastServiceDescriptions = lastCompletedService
     ? [
         ...(lastCompletedService.budget?.parts ?? [])
@@ -9220,14 +8974,14 @@ function PreAttendancePrintSheet({
       </div>
       <h2>Relato informado pelo cliente</h2>
       <div className="pre-attendance-note">{preAttendanceCustomerReport}</div>
-      {(appointment.type === "revisao" || appointment.type === "retorno") && (
+      {appointment.type === "revisao" && (
         <>
           <h2>Último serviço executado</h2>
           <div className="pre-attendance-last-service">
-            <b>{appointment.type === "revisao" ? "REVISÃO 30 DIAS — itens do atendimento anterior" : "RETORNO — itens do atendimento anterior"}</b>
+            <b>REVISÃO 30 DIAS — itens do atendimento anterior</b>
             {lastCompletedService ? (
               <small>
-                Serviço executado: {lastServiceDate} · Saída da oficina: {lastServiceExitDate} · Km registrado: {lastCompletedService.km || "não informado"}
+                Atendimento de {new Date(`${lastCompletedService.date}T12:00:00`).toLocaleDateString("pt-BR")} · {lastCompletedService.vehicle || "Veículo não informado"}
               </small>
             ) : null}
             {lastServiceDescriptions.length ? (
