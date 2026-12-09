@@ -453,6 +453,7 @@ type Appt = {
   serviceTimeMode?: "none" | "duration" | "date";
   serviceTimeDuration?: string;
   serviceTimeDate?: string;
+  deliveryNote?: string;
   absenceEndTime?: string;
   client: string;
   phone: string;
@@ -4387,6 +4388,15 @@ export default function App({ initialState, user, onLogout }: any) {
                           alert("Informe uma data válida no formato dd/mm/aaaa.");
                           return;
                         }
+                        let deliveryNote = "";
+                        if (deliveryDate && window.confirm("Deseja incluir uma observação junto da data de entrega na impressão?")) {
+                          deliveryNote = String(
+                            window.prompt(
+                              "Observação da entrega\n\nEx.: Período da manhã, período da tarde ou entregar às 14:00.",
+                              activeAppointment.deliveryNote || "",
+                            ) ?? "",
+                          ).trim();
+                        }
                         const budget: BudgetState = {
                           parts,
                           selectedServices,
@@ -4408,6 +4418,7 @@ export default function App({ initialState, user, onLogout }: any) {
                                 serviceTimeMode: "date" as const,
                                 serviceTimeDate: deliveryDate,
                                 serviceTimeDuration: "",
+                                deliveryNote,
                               }
                             : {}),
                           status: "servico",
@@ -9177,7 +9188,7 @@ function PrintDocuments({
           body.print-palette-gray .print-documents .proposal-a4 .print-delivery-date{background:#f3f4f5!important;border-color:#aeb6be!important;color:#27313a!important}
           body.print-palette-mono .print-documents .proposal-a4 .print-delivery-date{background:#fff!important;border-color:#111!important;color:#111!important}
           .print-documents .proposal-a4 .print-client-details{grid-template-columns:1.2fr .78fr 1fr 1.05fr!important}
-          .print-documents .proposal-a4 .approval-head-badge.has-delivery{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1.4mm!important;padding:2mm!important;min-height:20mm!important;box-sizing:border-box!important}.print-documents .proposal-a4 .approval-head-badge.has-delivery>span{font-size:8pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery{display:flex!important;flex-direction:column!important;gap:.6mm!important;padding-top:1.4mm!important;border-top:1.2pt solid currentColor!important;text-align:center!important;line-height:1.15!important}.print-documents .proposal-a4 .approval-head-delivery i{font-style:normal!important;font-size:5.7pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery b{font-size:7.2pt!important;font-weight:900!important;overflow-wrap:anywhere!important}
+          .print-documents .proposal-a4 .approval-head-badge.has-delivery{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1.4mm!important;padding:2mm!important;min-height:20mm!important;box-sizing:border-box!important}.print-documents .proposal-a4 .approval-head-badge.has-delivery>span{font-size:8pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery{display:flex!important;flex-direction:column!important;gap:.6mm!important;padding-top:1.4mm!important;border-top:1.2pt solid currentColor!important;text-align:center!important;line-height:1.15!important}.print-documents .proposal-a4 .approval-head-delivery i{font-style:normal!important;font-size:5.7pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery b,.print-documents .proposal-a4 .approval-head-delivery em{font-size:7.2pt!important;font-weight:900!important;font-style:normal!important;overflow-wrap:anywhere!important}
         }
       `}</style>
       <style>{`@media print{body.print-orcamento .print-documents .budget-head>strong.approval-head-badge,body.print-proposta .print-documents .budget-head>strong.approval-head-badge,body.no-values .print-documents .budget-head>strong.approval-head-badge,body.print-palette-pastel .print-documents .budget-head>strong.approval-head-badge{background:#e2f4e8!important;color:#176b3a!important;border-color:#82c99a!important}}`}</style>
@@ -9366,6 +9377,7 @@ function PrintDocuments({
               ? fmt(a.serviceTimeDate)
               : String(a.serviceTimeDuration ?? "").trim() || deliveryDate
           }
+          deliveryNote={a.deliveryNote || ""}
         />
         <div className="a4-client print-client-details">
           <span>
@@ -9517,10 +9529,12 @@ function BudgetHead({
   title,
   approvalBadge = false,
   deliveryForecast = "",
+  deliveryNote = "",
 }: {
   title: string;
   approvalBadge?: boolean;
   deliveryForecast?: string;
+  deliveryNote?: string;
 }) {
   return (
     <header className="a4-head budget-head">
@@ -9537,6 +9551,7 @@ function BudgetHead({
           {deliveryForecast && <small className="approval-head-delivery">
             <i>DATA PREVISTA DE ENTREGA</i>
             <b>{deliveryForecast}</b>
+            {deliveryNote && <em>{deliveryNote}</em>}
           </small>}
         </> : DISPLAY_APPT.plate || "SEM PLACA"}
       </strong>
