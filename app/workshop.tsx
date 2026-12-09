@@ -9365,14 +9365,14 @@ function PrintDocuments({
             {appointmentDate}
           </span>
         </div>
-        {patioServiceForecast && (
-          <div className="print-delivery-date">
-            <b>Previsão do serviço</b>
-            <strong>{patioServiceForecast}</strong>
-          </div>
-        )}
         {budgetApproved && (
           <div className="print-approval-banner">✓ ORÇAMENTO APROVADO</div>
+        )}
+        {budgetApproved && patioServiceForecast && (
+          <div className="print-delivery-date">
+            <b>Data prevista de entrega</b>
+            <strong>{patioServiceForecast}</strong>
+          </div>
         )}
         <h3>Peças e materiais</h3>
         {parts.map((p: any, i: number) => (
