@@ -633,7 +633,12 @@ const serviceTimeMessage = (appointment: Appt) => {
 };
 const withServiceTime = (text: string, appointment: Appt) => {
   const forecast = serviceTimeMessage(appointment);
-  return forecast ? `${String(text || "").trim()}\n\n${forecast}` : text;
+  const base = String(text || "").trim();
+  // A mesma mensagem pode passar por mais de uma tela antes de ser copiada.
+  // Evita repetir a previsão, mas garante que ela não se perca no caminho.
+  return forecast && !base.includes(forecast)
+    ? `${base}\n\n${forecast}`
+    : base;
 };
 const messagePartName = (value: string) =>
   titleCase(
@@ -896,6 +901,7 @@ export default function App({ initialState, user, onLogout }: any) {
     }),
     [message, setMessage] = useState(""),
     [messagePhone, setMessagePhone] = useState(""),
+    [messageAppointmentId, setMessageAppointmentId] = useState<number | null>(null),
     [quoteMessageFor, setQuoteMessageFor] = useState<number | null>(null),
     [confirmationMessageFor, setConfirmationMessageFor] = useState<number | null>(null),
     [quoteForecastFor, setQuoteForecastFor] = useState<number | null>(null),
@@ -2177,9 +2183,10 @@ export default function App({ initialState, user, onLogout }: any) {
                 setAppointments((list) => list.filter((x) => x.id !== a.id));
               }
             }}
-            message={(text: string, phone = "") => {
+            message={(text: string, phone = "", appointment?: Appt) => {
               setQuoteMessageFor(null);
               setConfirmationMessageFor(null);
+              setMessageAppointmentId(appointment?.id ?? null);
               setMessagePhone(phone);
               setMessage(text);
             }}
@@ -2187,6 +2194,7 @@ export default function App({ initialState, user, onLogout }: any) {
             prepareConfirmation={(appointment: Appt, text: string) => {
               setQuoteMessageFor(null);
               setConfirmationMessageFor(appointment.id);
+              setMessageAppointmentId(appointment.id);
               setMessagePhone(appointment.phone || "");
               setMessage(text);
             }}
@@ -5161,6 +5169,7 @@ export default function App({ initialState, user, onLogout }: any) {
                   .replaceAll("{placa}", updated.plate || "sem placa");
                 setQuoteMessageFor(null);
                 setConfirmationMessageFor(null);
+                setMessageAppointmentId(updated.id);
                 setMessagePhone(updated.phone || "");
                 setMessage(
                   withMonocenterLocation(withServiceTime(confirmationText, updated)),
@@ -5295,9 +5304,11 @@ export default function App({ initialState, user, onLogout }: any) {
           <Message
             text={message}
             phone={messagePhone}
+            appointment={appointments.find((item) => item.id === (messageAppointmentId ?? confirmationMessageFor)) ?? null}
             close={() => {
               setMessage("");
               setMessagePhone("");
+              setMessageAppointmentId(null);
               setQuoteMessageFor(null);
               setConfirmationMessageFor(null);
             }}
@@ -7237,6 +7248,7 @@ function Agenda({
                               ),
                             ),
                             a.phone || "",
+                            a,
                           )
                         }
                       >
@@ -8618,11 +8630,12 @@ function VehicleEntryChecklistModal({ appointment, currentUser, close, save }: a
     </div>
   );
 }
-function Message({ text, phone = "", close, onSent, sent, closeAfterSent = false, sentLabel = "Orçamento enviado" }: any) {
+function Message({ text, phone = "", appointment = null, close, onSent, sent, closeAfterSent = false, sentLabel = "Orçamento enviado" }: any) {
   const normalizedPhone = String(phone || "").replace(/\D/g, ""),
     whatsappNumber = normalizedPhone.length >= 10 && normalizedPhone.length <= 11
       ? `55${normalizedPhone}`
       : normalizedPhone,
+    messageText = appointment ? withServiceTime(text, appointment) : text,
     [copied, setCopied] = useState(false),
     [phoneCopied, setPhoneCopied] = useState(false),
     [markedSent, setMarkedSent] = useState(sent);
@@ -8640,20 +8653,20 @@ function Message({ text, phone = "", close, onSent, sent, closeAfterSent = false
             {phoneCopied ? "Número copiado ✓" : "Copiar número"}
           </button>
         </div>}
-        <textarea readOnly value={text} />
+        <textarea readOnly value={messageText} />
         <footer>
           <button onClick={close}>Fechar</button>
           <button
             className="primary"
             onClick={async () => {
-              await navigator.clipboard.writeText(text);
+              await navigator.clipboard.writeText(messageText);
               setCopied(true);
             }}
           >
             {copied ? "Copiado ✓" : "Copiar mensagem"}
           </button>
           {whatsappNumber && <button onClick={async () => {
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(messageText);
             setCopied(true);
             window.open(`https://wa.me/${whatsappNumber}`, "_blank", "noopener,noreferrer");
           }}>
@@ -9163,6 +9176,9 @@ function PrintDocuments({
           .print-documents .proposal-a4 .print-delivery-date{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8mm!important;margin:3mm 0!important;padding:2.2mm 3mm!important;border:1px solid #d39b00!important;border-radius:1.5mm!important;background:#fff7d7!important;color:#5f4700!important}.print-documents .proposal-a4 .print-delivery-date b{font-size:7.5pt!important;font-weight:900!important;text-transform:uppercase!important}.print-documents .proposal-a4 .print-delivery-date strong{font-size:12pt!important;font-weight:900!important}
           body.print-palette-gray .print-documents .proposal-a4 .print-delivery-date{background:#f3f4f5!important;border-color:#aeb6be!important;color:#27313a!important}
           body.print-palette-mono .print-documents .proposal-a4 .print-delivery-date{background:#fff!important;border-color:#111!important;color:#111!important}
+          .print-documents .proposal-a4 .approval-head-delivery{position:absolute!important;z-index:2!important;right:0!important;top:calc(100% + 1.6mm)!important;width:31mm!important;box-sizing:border-box!important;display:flex!important;flex-direction:column!important;gap:.7mm!important;padding:1.6mm 1.8mm!important;border-top:1.2pt solid #176b3a!important;color:#176b3a!important;background:#fff!important;text-align:center!important;line-height:1.15!important}.print-documents .proposal-a4 .approval-head-delivery small{font-size:5.9pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery b{font-size:7.2pt!important;font-weight:900!important;overflow-wrap:anywhere!important}
+          body.print-palette-gray .print-documents .proposal-a4 .approval-head-delivery{border-color:#27313a!important;color:#27313a!important;background:#fff!important}
+          body.print-palette-mono .print-documents .proposal-a4 .approval-head-delivery{border-color:#111!important;color:#111!important;background:#fff!important}
         }
       `}</style>
       <style>{`@media print{body.print-orcamento .print-documents .budget-head>strong.approval-head-badge,body.print-proposta .print-documents .budget-head>strong.approval-head-badge,body.no-values .print-documents .budget-head>strong.approval-head-badge,body.print-palette-pastel .print-documents .budget-head>strong.approval-head-badge{background:#e2f4e8!important;color:#176b3a!important;border-color:#82c99a!important}}`}</style>
@@ -9346,6 +9362,11 @@ function PrintDocuments({
         <BudgetHead
           title={budgetApproved ? "ORDEM DE SERVIÇO APROVADA" : "PROPOSTA DE ORÇAMENTO"}
           approvalBadge={budgetApproved}
+          deliveryForecast={
+            a.serviceTimeDate
+              ? fmt(a.serviceTimeDate)
+              : String(a.serviceTimeDuration ?? "").trim() || deliveryDate
+          }
         />
         <div className="a4-client">
           <span>
@@ -9367,12 +9388,6 @@ function PrintDocuments({
         </div>
         {budgetApproved && (
           <div className="print-approval-banner">✓ ORÇAMENTO APROVADO</div>
-        )}
-        {budgetApproved && patioServiceForecast && (
-          <div className="print-delivery-date">
-            <b>Data prevista de entrega</b>
-            <strong>{patioServiceForecast}</strong>
-          </div>
         )}
         <h3>Peças e materiais</h3>
         {parts.map((p: any, i: number) => (
@@ -9502,12 +9517,17 @@ function PrintHead({ title }: { title: string }) {
 function BudgetHead({
   title,
   approvalBadge = false,
+  deliveryForecast = "",
 }: {
   title: string;
   approvalBadge?: boolean;
+  deliveryForecast?: string;
 }) {
   return (
-    <header className="a4-head budget-head">
+    <header
+      className="a4-head budget-head"
+      style={deliveryForecast && approvalBadge ? { position: "relative", marginBottom: "16mm" } : undefined}
+    >
       <img src="/logo-monocenter.jpg" alt="Monocenter" />
       <div>
         <h1>MONOCENTER ALINHAMENTO TÉCNICO</h1>
@@ -9518,6 +9538,12 @@ function BudgetHead({
       <strong className={approvalBadge ? "approval-head-badge" : ""}>
         {approvalBadge ? "APROVADO 👍" : DISPLAY_APPT.plate || "SEM PLACA"}
       </strong>
+      {approvalBadge && deliveryForecast && (
+        <aside className="approval-head-delivery">
+          <small>DATA PREVISTA DE ENTREGA</small>
+          <b>{deliveryForecast}</b>
+        </aside>
+      )}
     </header>
   );
 }
