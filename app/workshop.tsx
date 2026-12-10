@@ -369,7 +369,7 @@ type BudgetState = {
   servicePrices?: Record<number, number>;
   serviceCourtesy?: Record<number, boolean>;
   manualServices: any[];
-  proposalPaymentOptions?: { pix: boolean; card: boolean; card10?: boolean; card10Provider?: "visa_master" | "cielo" };
+  proposalPaymentOptions?: { pix: boolean; card: boolean; card2?: boolean; card3?: boolean; card4?: boolean; card5?: boolean; card10?: boolean; card10Provider?: "visa_master" | "cielo" };
   patioNotes?: string;
   exclusions?: Record<string, string>;
   processStatus: "Em andamento" | "Finalizado";
@@ -1059,6 +1059,10 @@ export default function App({ initialState, user, onLogout }: any) {
     [proposalPaymentOptions, setProposalPaymentOptions] = useState<{
       pix: boolean;
       card: boolean;
+      card2?: boolean;
+      card3?: boolean;
+      card4?: boolean;
+      card5?: boolean;
       card10?: boolean;
       card10Provider?: "visa_master" | "cielo";
     }>({ pix: true, card: true, card10: false, card10Provider: "visa_master", ...(shared.proposalPaymentOptions ?? {}) }),
@@ -1298,7 +1302,14 @@ export default function App({ initialState, user, onLogout }: any) {
     card10Provider = proposalPaymentOptions.card10Provider === "cielo" ? "cielo" : "visa_master",
     card10ProviderLabel = card10Provider === "cielo" ? "Cielo" : "Visa / Master",
     card10ProviderRate = card10Provider === "cielo" ? 8 : 7.5,
-    card10ProviderTotal = card10Provider === "cielo" ? card10CieloTotal : card10VisaMasterTotal;
+    card10ProviderTotal = card10Provider === "cielo" ? card10CieloTotal : card10VisaMasterTotal,
+    cardInstallments = ([2, 3, 4, 5] as const).filter((installments) => {
+      const selection = proposalPaymentOptions[`card${installments}` as "card2" | "card3" | "card4" | "card5"];
+      // Orçamentos anteriores tinham apenas o campo genérico "card".
+      // Eles continuam exibindo todas as parcelas sem juros até serem editados.
+      return typeof selection === "boolean" ? selection : proposalPaymentOptions.card;
+    }),
+    hasCardInstallments = cardInstallments.length > 0;
   const evaluationBudgetItems = [...ITEMS, ...custom].map((name, index) => ({
       name,
       index: index + 1,
@@ -1888,13 +1899,13 @@ export default function App({ initialState, user, onLogout }: any) {
     }\n\n${
       tireParts.length
         ? `TOTAL À VISTA: ${brl(totalCash)}\nTOTAL PARCELADO: ${brl(totalInstallment)}\n(Pneus com acréscimo de 10% no parcelamento)${
-            proposalPaymentOptions.pix || proposalPaymentOptions.card || proposalPaymentOptions.card10
+            proposalPaymentOptions.pix || hasCardInstallments || proposalPaymentOptions.card10
               ? `\n\nPagamento:\n${[
                   proposalPaymentOptions.pix
                     ? `• Pix com 5% de desconto em peças e serviços (pneus sem desconto): ${brl(pixTotal)}`
                     : "",
-                  proposalPaymentOptions.card
-                    ? `• Cartão: total parcelado ${brl(totalInstallment)} em até 5x sem juros de ${brl(totalInstallment / 5)}`
+                  hasCardInstallments
+                    ? cardInstallments.map((installments) => `• Cartão: ${installments}x de ${brl(totalInstallment / installments)} sem juros`).join("\n")
                     : "",
                   proposalPaymentOptions.card10
                     ? `• Cartão em 10x (${card10ProviderLabel}): 10x de ${brl(card10ProviderTotal / 10)} (taxa de ${card10ProviderRate}%)`
@@ -1905,13 +1916,13 @@ export default function App({ initialState, user, onLogout }: any) {
               : ""
           }`
         : `TOTAL: ${brl(total)}${
-            proposalPaymentOptions.pix || proposalPaymentOptions.card || proposalPaymentOptions.card10
+            proposalPaymentOptions.pix || hasCardInstallments || proposalPaymentOptions.card10
               ? `\n\nPagamento:\n${[
                   proposalPaymentOptions.pix
                     ? `• Pix com 5% de desconto: ${brl(pixTotal)}`
                     : "",
-                  proposalPaymentOptions.card
-                    ? `• Cartão: até 5x sem juros de ${brl(total / 5)}`
+                  hasCardInstallments
+                    ? cardInstallments.map((installments) => `• Cartão: ${installments}x de ${brl(total / installments)} sem juros`).join("\n")
                     : "",
                   proposalPaymentOptions.card10
                     ? `• Cartão em 10x (${card10ProviderLabel}): 10x de ${brl(card10ProviderTotal / 10)} (taxa de ${card10ProviderRate}%)`
@@ -3915,7 +3926,7 @@ export default function App({ initialState, user, onLogout }: any) {
               )}
               {view === "proposta" && (
                 <>
-                  <style>{`.propactions .edit-budget-action{background:#f2b705!important;border-color:#d59700!important;color:#172033!important;font-weight:950!important;box-shadow:0 2px 0 #b97800}.proposal-print-menu{position:relative;z-index:2}.proposal-print-menu summary{list-style:none;background:#1877c9;border:1px solid #0d5eaa;border-radius:8px;color:#fff;padding:11px 15px;font-weight:900;cursor:pointer;white-space:nowrap}.proposal-print-menu summary::-webkit-details-marker{display:none}.proposal-print-menu[open] summary{border-radius:8px 8px 0 0}.proposal-print-menu>div{position:absolute;left:0;top:100%;min-width:235px;background:#fff;border:1px solid #0d5eaa;border-radius:0 8px 8px 8px;box-shadow:0 8px 18px #17203333;padding:6px}.proposal-print-menu>div button{display:block!important;width:100%!important;text-align:left!important;margin:0!important;border:0!important;border-radius:5px!important;background:#fff!important;color:#172033!important;padding:10px!important;font-weight:800!important}.proposal-print-menu>div button:hover{background:#e9f4ff!important}.card10-provider-choice{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;width:100%;margin-top:4px;padding:9px 10px;border-radius:7px;background:#fff8dc;color:#5f4700;font-size:11px}.card10-provider-choice label{display:flex;align-items:center;gap:5px;font-weight:800}.card10-provider-choice input{width:15px;height:15px}.payment-card10{border-color:#d59700!important;background:#fff8dc!important}.payment-card10 b{color:#a53812!important}`}</style>
+                  <style>{`.propactions .edit-budget-action{background:#f2b705!important;border-color:#d59700!important;color:#172033!important;font-weight:950!important;box-shadow:0 2px 0 #b97800}.proposal-print-menu{position:relative;z-index:2}.proposal-print-menu summary{list-style:none;background:#1877c9;border:1px solid #0d5eaa;border-radius:8px;color:#fff;padding:11px 15px;font-weight:900;cursor:pointer;white-space:nowrap}.proposal-print-menu summary::-webkit-details-marker{display:none}.proposal-print-menu[open] summary{border-radius:8px 8px 0 0}.proposal-print-menu>div{position:absolute;left:0;top:100%;min-width:235px;background:#fff;border:1px solid #0d5eaa;border-radius:0 8px 8px 8px;box-shadow:0 8px 18px #17203333;padding:6px}.proposal-print-menu>div button{display:block!important;width:100%!important;text-align:left!important;margin:0!important;border:0!important;border-radius:5px!important;background:#fff!important;color:#172033!important;padding:10px!important;font-weight:800!important}.proposal-print-menu>div button:hover{background:#e9f4ff!important}.card-installment-choice,.card10-provider-choice{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;width:100%;margin-top:4px;padding:9px 10px;border-radius:7px;background:#fff8dc;color:#5f4700;font-size:11px}.card-installment-choice label,.card10-provider-choice label{display:flex;align-items:center;gap:5px;font-weight:800}.card-installment-choice input,.card10-provider-choice input{width:15px;height:15px}.payment-card10{border-color:#d59700!important;background:#fff8dc!important}.payment-card10 b{color:#a53812!important}`}</style>
                   <div className="proposal printable">
                     <div className="prophead">
                       <DocLogo />
@@ -4016,19 +4027,30 @@ export default function App({ initialState, user, onLogout }: any) {
                         />
                         Pix com 5% de desconto
                       </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={proposalPaymentOptions.card}
-                          onChange={(e) =>
-                            setProposalPaymentOptions({
-                              ...proposalPaymentOptions,
-                              card: e.target.checked,
-                            })
-                          }
-                        />
-                        Cartão em até 5x sem juros
-                      </label>
+                      <span className="card-installment-choice">
+                        <b>Cartão sem juros:</b>
+                        {([2, 3, 4, 5] as const).map((installments) => {
+                          const field = `card${installments}` as "card2" | "card3" | "card4" | "card5";
+                          const checked = typeof proposalPaymentOptions[field] === "boolean"
+                            ? !!proposalPaymentOptions[field]
+                            : proposalPaymentOptions.card;
+                          return <label key={field}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const next = { ...proposalPaymentOptions, [field]: e.target.checked };
+                                const selected = ([2, 3, 4, 5] as const).some((count) => {
+                                  const option = `card${count}` as "card2" | "card3" | "card4" | "card5";
+                                  return option === field ? e.target.checked : (typeof next[option] === "boolean" ? !!next[option] : proposalPaymentOptions.card);
+                                });
+                                setProposalPaymentOptions({ ...next, card: selected });
+                              }}
+                            />
+                            {installments}x
+                          </label>;
+                        })}
+                      </span>
                       <label>
                         <input
                           type="checkbox"
@@ -4050,13 +4072,13 @@ export default function App({ initialState, user, onLogout }: any) {
                         </span>
                       )}
                       {!proposalPaymentOptions.pix &&
-                        !proposalPaymentOptions.card &&
+                        !hasCardInstallments &&
                         !proposalPaymentOptions.card10 && (
                           <small>Nenhuma forma de pagamento será enviada.</small>
                         )}
                     </div>
                     {(proposalPaymentOptions.pix ||
-                      proposalPaymentOptions.card ||
+                      hasCardInstallments ||
                       proposalPaymentOptions.card10) && (
                       <div className="payments">
                         {proposalPaymentOptions.pix && (
@@ -4070,24 +4092,15 @@ export default function App({ initialState, user, onLogout }: any) {
                             )}
                           </label>
                         )}
-                        {proposalPaymentOptions.card && (
-                          <label>
-                            Cartão - até 5x sem juros
+                        {cardInstallments.map((installments) => (
+                          <label key={installments}>
+                            Cartão - {installments}x sem juros
                             {tireParts.length > 0 && (
-                              <small>
-                                Total parcelado: {brl(totalInstallment)}
-                              </small>
+                              <small>Total parcelado: {brl(totalInstallment)}</small>
                             )}
-                            <b>
-                              5x de{" "}
-                              {brl(
-                                (tireParts.length > 0
-                                  ? totalInstallment
-                                  : total) / 5,
-                              )}
-                            </b>
+                            <b>{installments}x de {brl((tireParts.length > 0 ? totalInstallment : total) / installments)}</b>
                           </label>
-                        )}
+                        ))}
                         {proposalPaymentOptions.card10 && (
                           <label className="payment-card10">
                             Cartão em 10x — {card10ProviderLabel}
