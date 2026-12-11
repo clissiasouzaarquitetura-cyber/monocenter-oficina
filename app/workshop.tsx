@@ -8120,6 +8120,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
   const [reviewSearch, setReviewSearch] = useState("");
   const reviewMatches = (existingAppointments as Appt[])
     .filter((appointment) => appointment.type !== "bloqueio")
+    .filter((appointment) => f.type !== "retorno" || appointment.status === "servico")
     .filter((appointment) => {
       const query = normalizeSearch(reviewSearch);
       if (query.length < 2) return false;
@@ -8132,6 +8133,14 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
     })
     .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`))
     .slice(0, 6);
+  const returnServiceSummary = (appointment: Appt) => {
+    const services = [
+      ...(appointment.budget?.selectedServices ?? []).map((index: number) => SERVICES[index]?.[0] || ""),
+      ...(appointment.budget?.manualServices ?? []).map((service: any) => String(service?.name || "")),
+      ...(appointment.budget?.parts ?? []).map((part: any) => String(part?.item || "")),
+    ].filter(Boolean);
+    return services.length ? services.slice(0, 3).join(" · ") + (services.length > 3 ? "…" : "") : "Serviço executado — itens não detalhados";
+  };
   return (
     <div className="backdrop">
       <form
@@ -8258,10 +8267,10 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
               </small>
             </label>
           )}
-          {f.type === "revisao" && (
+          {(f.type === "revisao" || f.type === "retorno") && (
             <div className="appointment-review-search">
-              <b>Buscar cliente já cadastrado</b>
-              <small>Digite o nome, WhatsApp, veículo ou placa. Ao escolher, os dados do cliente serão preenchidos para esta revisão.</small>
+              <b>{f.type === "retorno" ? "Buscar veículo com atendimento anterior" : "Buscar cliente já cadastrado"}</b>
+              <small>{f.type === "retorno" ? "Digite o nome, WhatsApp, veículo ou placa. Ao escolher, os dados são preenchidos e o retorno ficará relacionado ao último atendimento desse veículo." : "Digite o nome, WhatsApp, veículo ou placa. Ao escolher, os dados do cliente serão preenchidos para esta revisão."}</small>
               <input
                 value={reviewSearch}
                 onChange={(event) => setReviewSearch(event.target.value)}
@@ -8289,7 +8298,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                       }}
                     >
                       {appointment.client || "Cliente sem nome"}
-                      <small>{[appointment.vehicle, appointment.plate, appointment.phone].filter(Boolean).join(" · ") || "Dados do veículo não informados"}</small>
+                      <small>{[appointment.vehicle, appointment.plate, appointment.phone].filter(Boolean).join(" · ") || "Dados do veículo não informados"}{f.type === "retorno" ? ` · Último serviço: ${returnServiceSummary(appointment)}` : ""}</small>
                     </button>
                   )) : <small>Nenhum cliente encontrado.</small>}
                 </div>
