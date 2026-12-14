@@ -1357,6 +1357,39 @@ export default function App({ initialState, user, onLogout }: any) {
     setActiveAppointment(updated);
     setAppointments((list) => list.map((appointment) => appointment.id === updated.id ? updated : appointment));
   };
+  // A retirada de uma peça precisa ser gravada imediatamente nas duas
+  // referências de um atendimento agendado (a ficha e a cópia da agenda).
+  // Assim o Pedido de compra nunca mantém uma peça que já saiu da proposta.
+  const persistBudgetParts = (
+    nextParts: any[],
+    nextExclusions: Record<string, string> = budgetExclusions,
+  ) => {
+    if (!activeAppointment) return;
+    const ownerId = activeAppointment.sourceAppointmentId ?? activeAppointment.id;
+    const now = new Date().toISOString();
+    const apply = (appointment: Appt): Appt => {
+      const sameBudget =
+        appointment.id === ownerId || appointment.sourceAppointmentId === ownerId;
+      if (!sameBudget || !appointment.budget) return appointment;
+      return {
+        ...appointment,
+        budget: {
+          ...appointment.budget,
+          parts: nextParts,
+          exclusions: nextExclusions,
+        },
+        budgetEditedBy: user.displayName,
+        budgetEditedAt: now,
+        lastEditedBy: user.displayName,
+        lastEditedAt: now,
+        _updatedAt: Date.now(),
+      };
+    };
+    const updated = apply(activeAppointment);
+    DISPLAY_APPT = updated;
+    setActiveAppointment(updated);
+    setAppointments((list) => list.map(apply));
+  };
   const askBudgetRemoval = (label: string) => {
     const observation = prompt(
       `Informe a observação para retirar ${label} do orçamento:`,
@@ -1378,11 +1411,14 @@ export default function App({ initialState, user, onLogout }: any) {
       setQuoteExclusions(nextQuoteExclusions);
       persistEvaluationBudgetSelection(quoteItems, nextQuoteExclusions);
     }
-    setBudgetExclusions((current) => ({
-      ...current,
+    const nextExclusions = {
+      ...budgetExclusions,
       [`part-${Date.now()}-${index}`]: `${part.item || "Peça"}: ${observation}`,
-    }));
-    setParts((current: any[]) => current.filter((_, itemIndex) => itemIndex !== index));
+    };
+    const nextParts = parts.filter((_, itemIndex) => itemIndex !== index);
+    setBudgetExclusions(nextExclusions);
+    setParts(nextParts);
+    persistBudgetParts(nextParts, nextExclusions);
   };
   const removeBudgetService = (label: string, key: string, remove: () => void) => {
     const observation = askBudgetRemoval(label);
@@ -3208,12 +3244,18 @@ export default function App({ initialState, user, onLogout }: any) {
                                     return;
                                   }
                                   const nextQuoteExclusions = { ...quoteExclusions, [evaluationIndex]: observation.trim() };
+                                  const nextParts = parts.filter((_, j) => j !== i);
                                   setQuoteExclusions(nextQuoteExclusions);
                                   persistEvaluationBudgetSelection(quoteItems, nextQuoteExclusions);
-                                  setParts(parts.filter((_, j) => j !== i));
+                                  setParts(nextParts);
+                                  persistBudgetParts(nextParts);
                                   return;
                                 }
-                                if (confirm(`Excluir ${p.item || "esta peça"} do orçamento?`)) setParts(parts.filter((_, j) => j !== i));
+                                if (confirm(`Excluir ${p.item || "esta peça"} do orçamento?`)) {
+                                  const nextParts = parts.filter((_, j) => j !== i);
+                                  setParts(nextParts);
+                                  persistBudgetParts(nextParts);
+                                }
                               }}
                             >
                               🗑
@@ -10222,8 +10264,18 @@ function PurchaseOrders({
     }
     const unique = new Map<string, any>();
     for (const [ownerId, appointment] of latestAppointments) {
+      const excludedEvaluationItems =
+        appointment.evaluation?.quoteExclusions ?? {};
       appointment.budget.parts.forEach((part: any, index: number) => {
         if (!part.item?.trim() || Number(part.qty) <= 0) return;
+        // Em atendimentos antigos a exclusão já foi salva na avaliação,
+        // embora a lista física de peças ainda tenha a versão anterior.
+        // A exclusão é a regra final: peça retirada não entra na compra.
+        if (
+          part.evaluationIndex &&
+          excludedEvaluationItems[part.evaluationIndex]
+        )
+          return;
         const key = `${ownerId}:${index}`;
         if (!unique.has(key))
           unique.set(key, {
@@ -10366,7 +10418,7 @@ function PurchaseOrders({
           .purchase-print-head{display:grid!important;grid-template-columns:1fr auto;gap:4mm;align-items:start;padding-bottom:2mm;border-bottom:1.5px solid #111}
           .purchase-print-brand{display:grid;gap:1mm}.purchase-print-brand b{font-size:15px;letter-spacing:.04em}.purchase-print-brand small{font-size:8px;text-transform:uppercase}
           .purchase-print-title{text-align:right}.purchase-print-title b{display:block;font-size:14px}.purchase-print-title span{font-size:9px}
-          .purchase-print-meta{display:grid;grid-template-columns:1.2fr .8fr 1.2fr .8fr;gap:5mm;padding:2.5mm 0;font-size:9px}.purchase-print-meta span{display:grid;gap:.5mm}.purchase-print-meta small{font-size:7px;font-weight:700;text-transform:uppercase}.purchase-print-meta b{font-size:9px}
+          .purchase-print-meta{display:grid;grid-template-columns:1.2fr .8fr 1.2fr .8fr;gap:5mm;padding:2.5mm 0;font-size:9px}.purchase-print-meta span{display:grid;gap:.5mm}.purchase-print-meta small{font-size:7px;font-weight:700;text-transform:uppercase}.purchase-print-meta b{font-size:9px}.purchase-print-meta .purchase-print-main-data b{font-size:12px;line-height:1.05}
           .mercosul-plate{display:inline-grid!important;grid-template-rows:3.2mm 1fr;box-sizing:border-box;width:30mm;min-width:30mm;height:12mm;border:.45mm solid #162f82!important;border-radius:1.2mm;overflow:hidden;background:#f8f8f7!important;color:#080808!important;font-family:Arial,Helvetica,sans-serif!important;font-style:normal!important;line-height:1}.mercosul-plate-top{display:grid!important;grid-template-columns:1fr 1fr auto;align-items:center;padding:0 1mm;background:#153891!important;color:#fff!important;font-size:4.2pt!important;letter-spacing:.28mm}.mercosul-plate-top b{font-size:4.2pt!important;font-weight:900!important}.mercosul-plate-top i{position:relative;width:4.2mm;height:2.5mm;border-radius:.3mm;background:#159447}.mercosul-plate-top i:after{position:absolute;content:"";inset:.45mm 1.2mm;background:#f6d64a;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.mercosul-plate>strong{display:flex!important;align-items:center;justify-content:center;padding-top:.2mm;color:#090909!important;font-size:12.5pt!important;font-weight:900!important;letter-spacing:1.15mm!important;white-space:nowrap}.purchase-print-meta .mercosul-plate{margin-top:.3mm}
           .purchase-print-table{width:100%;border-collapse:collapse;font-size:10px;break-inside:auto;page-break-inside:auto}.purchase-print-table thead{display:table-header-group}.purchase-print-table tr{break-inside:avoid;page-break-inside:avoid}.purchase-print-table th,.purchase-print-table td{padding:1.65mm 1.7mm;border:1px solid #888;vertical-align:top}.purchase-print-table th{background:#eceff3!important;font-size:8px;text-align:left;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}.purchase-print-table td:first-child>b{font-size:10.5px}.purchase-print-table td:nth-child(2)>b{font-size:9.5px}.purchase-print-table .number{text-align:right;white-space:nowrap;font-size:9.5px}.purchase-print-table small{display:block;margin-top:.45mm;color:#444;font-size:8.5px}
           .purchase-print-total{display:flex;justify-content:flex-end;gap:5mm;padding:2mm 1mm;border-bottom:1px solid #999;font-size:10px}.purchase-print-total strong{min-width:28mm;text-align:right}
@@ -10389,9 +10441,9 @@ function PurchaseOrders({
             </span>
           </div>
           <section className="purchase-print-meta">
-            <span><small>Cliente</small><b>{printGroup.appointment.client}</b></span>
+            <span className="purchase-print-main-data"><small>Cliente</small><b>{printGroup.appointment.client}</b></span>
             <span><small>Data do serviço</small><b>{printGroup.serviceDate ? new Date(`${printGroup.serviceDate}T12:00:00`).toLocaleDateString("pt-BR") : "Não informada"}</b></span>
-            <span><small>Veículo</small><b>{printGroup.appointment.vehicle || "Não informado"}</b></span>
+            <span className="purchase-print-main-data"><small>Veículo</small><b>{printGroup.appointment.vehicle || "Não informado"}</b></span>
             <span><small>Placa</small><MercosulPlate plate={printGroup.appointment.plate} /></span>
           </section>
           <table className="purchase-print-table">
@@ -10400,17 +10452,17 @@ function PurchaseOrders({
               {printGroup.rows.map(({ key, part }: any) => (
                 <tr key={key}>
                   <td><b>{part.item}</b><small>{part.brand || "Marca não informada"}</small></td>
-                  <td><b>{part.supplier || "Não informado"}</b><small>Cód. {part.code || "não informado"}</small></td>
+                  <td><b>{part.supplier || "\u00a0"}</b><small>{part.code ? `Cód. ${part.code}` : "\u00a0"}</small></td>
                   <td className="number">{part.qty}</td>
-                  <td className="number">{brl(Number(part.cost) || 0)}</td>
-                  <td className="number"><b>{brl((Number(part.qty) || 0) * (Number(part.cost) || 0))}</b></td>
+                  <td className="number">{Number(part.cost) > 0 ? brl(Number(part.cost)) : "\u00a0"}</td>
+                  <td className="number"><b>{Number(part.cost) > 0 ? brl((Number(part.qty) || 0) * Number(part.cost)) : "\u00a0"}</b></td>
                 </tr>
               ))}
             </tbody>
           </table>
           <div className="purchase-print-total">
             <b>Total do pedido</b>
-            <strong>{brl(printGroup.rows.reduce((total: number, row: any) => total + (Number(row.part.qty) || 0) * (Number(row.part.cost) || 0), 0))}</strong>
+            <strong>{printGroup.rows.some((row: any) => Number(row.part.cost) > 0) ? brl(printGroup.rows.reduce((total: number, row: any) => total + (Number(row.part.qty) || 0) * (Number(row.part.cost) || 0), 0)) : "\u00a0"}</strong>
           </div>
           <div className="purchase-print-note"><b>Observações</b><p>{printGroup.rows.map(({ key }: any) => checks[key]?.note).filter(Boolean).join("\n") || ""}</p></div>
           <div className="purchase-print-signatures"><span>Responsável pela compra</span><span>Conferência / recebimento</span></div>
