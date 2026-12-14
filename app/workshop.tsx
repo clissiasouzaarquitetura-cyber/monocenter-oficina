@@ -10196,7 +10196,17 @@ function PurchaseOrders({
     };
   }, [printGroup]);
   const rows = useMemo(() => {
-    const unique = new Map<string, any>();
+    // Um serviço agendado pode ter a ficha original e a cópia da agenda.
+    // Antes, a primeira encontrada era usada e podia trazer peças que já
+    // haviam sido removidas no orçamento mais recente. Para compra, vale
+    // sempre a última versão salva daquele mesmo atendimento.
+    const latestAppointments = new Map<number, Appt>();
+    const lastChangeAt = (appointment: Appt) =>
+      Math.max(
+        Number(appointment._updatedAt) || 0,
+        Date.parse(appointment.lastEditedAt || "") || 0,
+        Date.parse(appointment.budgetEditedAt || "") || 0,
+      );
     for (const appointment of appointments as Appt[]) {
       if (
         !appointment.budget ||
@@ -10206,6 +10216,12 @@ function PurchaseOrders({
       )
         continue;
       const ownerId = appointment.sourceAppointmentId ?? appointment.id;
+      const current = latestAppointments.get(ownerId);
+      if (!current || lastChangeAt(appointment) >= lastChangeAt(current))
+        latestAppointments.set(ownerId, appointment);
+    }
+    const unique = new Map<string, any>();
+    for (const [ownerId, appointment] of latestAppointments) {
       appointment.budget.parts.forEach((part: any, index: number) => {
         if (!part.item?.trim() || Number(part.qty) <= 0) return;
         const key = `${ownerId}:${index}`;
