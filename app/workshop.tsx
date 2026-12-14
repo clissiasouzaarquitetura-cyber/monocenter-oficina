@@ -507,6 +507,7 @@ type Appt = {
   quoteFollowUpPreparedBy?: string;
   quoteFollowUpPreparedAt?: string;
   confirmationReminderEnabled?: boolean;
+  leaveVehicle?: boolean;
   confirmationSentAt?: string;
   confirmationSentBy?: string;
   confirmationSentForDate?: string;
@@ -8224,6 +8225,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
         type: "cliente",
         status: "agendado",
         confirmationReminderEnabled: true,
+        leaveVehicle: false,
         tech: "",
         scheduledBy: currentUser,
         createdAt: new Date().toISOString(),
@@ -8279,7 +8281,9 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
           .appointment-modal textarea{min-height:82px;resize:vertical}
           .appointment-customer-note-field{grid-column:1/span 2!important}
           .appointment-internal-note-field{grid-column:3/span 2!important}
-          .appointment-modal .appointment-progress-toggle{grid-column:1/-1!important}
+          .appointment-modal .appointment-progress-toggle,.appointment-modal .appointment-leave-vehicle-toggle{grid-column:1/-1!important}
+          .appointment-leave-vehicle-toggle{display:flex!important;align-items:flex-start!important;gap:10px!important;padding:10px!important;border:1px solid #bfd7ea!important;border-radius:9px!important;background:#f4faff!important}
+          .appointment-leave-vehicle-toggle input{width:auto!important;margin-top:3px!important}.appointment-leave-vehicle-toggle span{display:grid!important;gap:3px!important}.appointment-leave-vehicle-toggle small{color:#52677d!important;font-size:11px!important}
           .appointment-modal>.toggle{flex:0 0 auto;margin:10px 0 0!important}
           .appointment-modal>footer{position:sticky;bottom:0;z-index:3;flex:0 0 auto;margin-top:8px;padding-top:10px;background:var(--card,#fff);box-shadow:0 -8px 16px rgba(255,255,255,.88)}
           .appointment-internal-note-field{padding:10px;border:1px solid #efd58b;border-radius:9px;background:#fffaf0}
@@ -8305,7 +8309,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
           @media(max-width:580px){
             .appointment-modal{width:calc(100vw - 12px)!important}
             .appointment-modal>section{grid-template-columns:1fr!important}
-            .appointment-modal>section>label.wide,.appointment-customer-note-field,.appointment-internal-note-field,.appointment-modal .appointment-progress-toggle{grid-column:1!important}
+            .appointment-modal>section>label.wide,.appointment-customer-note-field,.appointment-internal-note-field,.appointment-modal .appointment-progress-toggle,.appointment-modal .appointment-leave-vehicle-toggle{grid-column:1!important}
             .appointment-modal>footer{display:grid!important;grid-template-columns:1fr 1fr}
             .appointment-modal>footer .danger{grid-column:1/-1}
           }
@@ -8663,6 +8667,23 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
               <small>
                 Visível apenas para a equipe. Não será enviada nas mensagens ao cliente.
               </small>
+            </label>
+          )}
+          {f.type !== "bloqueio" && (
+            <label className="wide appointment-leave-vehicle-toggle">
+              <input
+                type="checkbox"
+                checked={!!f.leaveVehicle}
+                onChange={(e) =>
+                  setF({ ...f, leaveVehicle: e.target.checked })
+                }
+              />
+              <span>
+                <b>Cliente deixará o veículo na oficina</b>
+                <small>
+                  Marque quando ele vier somente para deixar o veículo. A observação aparecerá na ficha de pré-atendimento.
+                </small>
+              </span>
             </label>
           )}
           {f.type !== "bloqueio" && (
@@ -9181,6 +9202,7 @@ function PreAttendancePrintSheet({
           .pre-attendance-head{position:relative!important;z-index:5!important;display:grid!important;grid-template-columns:40mm 1fr 34mm!important;align-items:stretch!important;gap:3mm!important;min-height:25mm!important;margin:0!important;padding:0 0 4mm!important;border:0!important;border-bottom:.45mm solid #d5dde6!important;background:#fff!important}
           .pre-attendance-head img{width:36mm!important;height:22mm!important;object-fit:contain!important;align-self:center!important}
           .pre-attendance-title{display:grid!important;align-content:center!important;padding:3mm 5mm!important;border:1px solid #b9c9d9!important;background:#edf3f8!important;text-align:center!important}.pre-attendance-title h1{margin:0!important;font-size:15pt!important}.pre-attendance-title p{margin:1.4mm 0 0!important;font-size:7.5pt!important}.pre-attendance-document-title{margin:2mm 0 1.5mm!important;padding:1mm 2mm!important;border:1px solid #cbd5df!important;border-radius:1.5mm!important;background:#f4f7fa!important;color:#42536a!important;font-size:7.5pt!important;font-weight:900!important;text-align:center!important;letter-spacing:.12mm!important}.pre-attendance-badge{display:grid!important;place-items:center!important;padding:2mm!important;border:1px solid #d6a800!important;border-radius:2mm!important;background:#fff1b8!important;color:#5c4700!important;font-size:8pt!important;font-weight:900!important;line-height:1.25!important;text-align:center!important;overflow-wrap:anywhere!important}.pre-attendance-badge span{display:block!important}.pre-attendance-badge small{display:block!important;margin-top:1.2mm!important;font-size:9.5pt!important;font-weight:900!important}.pre-attendance-badge.revisao{background:#f3e8ff!important;color:#6435a8!important;border-color:#9b5de5!important}.pre-attendance-badge.retorno,.pre-attendance-badge.garantia{background:#fff0e5!important;color:#9a3f09!important;border-color:#f97316!important}.pre-attendance-badge.orcamento{background:#fff8cf!important;color:#795d00!important;border-color:#d6a000!important}.pre-attendance-badge.gabaritagem{background:#fce7f3!important;color:#a01457!important;border-color:#db2777!important}.pre-attendance-badge.alinhamento{background:#e6f8fb!important;color:#116276!important;border-color:#0891b2!important}.pre-attendance-badge.servico{background:#e6f7ec!important;color:#176e3a!important;border-color:#159447!important}.pre-attendance-badge.pecas,.pre-attendance-badge.servicos{background:#e8f0ff!important;color:#1e4f9e!important;border-color:#2563eb!important}
+          .pre-attendance-badge .pre-attendance-badge-date{margin-top:1.1mm!important;font-size:6.5pt!important;letter-spacing:.03mm!important}.pre-attendance-badge small:not(.pre-attendance-badge-date){margin-top:.55mm!important}.pre-attendance-badge em{display:block!important;margin-top:.9mm!important;padding-top:.7mm!important;border-top:.3mm solid currentColor!important;font-size:6.8pt!important;font-style:normal!important;letter-spacing:.03mm!important}
           .pre-attendance-print-sheet h2{margin:3mm 0 2mm!important;padding:1.8mm 3mm!important;border-left:2mm solid #e31b23!important;background:#f4f7fa!important;font-size:10pt!important}.pre-attendance-data{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:2mm!important}.pre-attendance-data>div{min-height:12mm!important;padding:2mm 3mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;background:#fff!important}.pre-attendance-data small{display:block!important;margin-bottom:1.1mm!important;color:#526274!important;font-size:6.5pt!important;font-weight:900!important;text-transform:uppercase!important}.pre-attendance-data b{display:block!important;font-size:9.5pt!important;overflow-wrap:anywhere!important}.pre-attendance-data .pre-plate{background:#f6f8fa!important;color:#162335!important}.pre-attendance-data .pre-plate.pre-plate-empty{background:#fff!important}.pre-attendance-data .pre-plate small{color:#526274!important}.pre-fill-space{height:4mm!important;border-bottom:1px solid #526274!important}
           .pre-attendance-last-service{margin:0!important;padding:2.3mm 3mm!important;border:1px solid #c7b4e8!important;border-radius:1.5mm!important;background:#faf7ff!important;color:#3b2761!important;font-size:8pt!important;line-height:1.35!important}.pre-attendance-last-service b{display:block!important;margin-bottom:1mm!important;color:#6435a8!important;font-size:8.5pt!important}.pre-attendance-last-service small{display:block!important;margin-bottom:1.4mm!important;color:#675982!important;font-size:7pt!important}.pre-attendance-last-service.retorno{border-color:#f3b17c!important;background:#fff7f0!important;color:#74320d!important}.pre-attendance-last-service.retorno b{color:#b9500e!important}.pre-attendance-last-service.retorno small{color:#9a5a2d!important}.pre-attendance-last-service ul{margin:0!important;padding-left:4.5mm!important;columns:2!important;column-gap:7mm!important}.pre-attendance-last-service li{margin:0 0 .8mm!important;break-inside:avoid!important}.pre-attendance-approved-budget{margin:0!important;padding:2.3mm 3mm!important;border:1px solid #9acdad!important;border-radius:1.5mm!important;background:#f3fbf5!important;color:#185f35!important;font-size:8pt!important;line-height:1.35!important}.pre-attendance-approved-budget b{display:block!important;margin-bottom:1mm!important;color:#176b3a!important;font-size:8.5pt!important}.pre-attendance-approved-budget small{display:block!important;margin-bottom:1.4mm!important;color:#3f7754!important;font-size:7pt!important}.pre-attendance-approved-budget ul{margin:0!important;padding-left:4.5mm!important;columns:2!important;column-gap:7mm!important}.pre-attendance-approved-budget li{margin:0 0 .8mm!important;break-inside:avoid!important}.pre-attendance-approved-budget ul.with-values{columns:1!important;padding-left:0!important}.pre-attendance-approved-budget ul.with-values li{display:grid!important;grid-template-columns:1fr auto!important;gap:3mm!important;padding:0 0 .8mm 4.5mm!important;border-bottom:.25mm solid #c7e2cf!important}.pre-attendance-approved-budget li em{font-style:normal!important;font-weight:900!important;white-space:nowrap!important}.pre-attendance-approved-budget .approved-budget-total{display:flex!important;justify-content:space-between!important;gap:3mm!important;margin-top:1.5mm!important;padding-top:1.2mm!important;border-top:.5mm solid #6eae81!important;color:#14552e!important;font-size:8.5pt!important;font-weight:900!important}
           .pre-attendance-note{min-height:31mm!important;padding:2.5mm 3mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;background:repeating-linear-gradient(to bottom,#fff 0,#fff 6mm,#d8e1ea 6.15mm,#fff 6.35mm)!important;font-size:8.5pt!important;line-height:6mm!important;white-space:pre-wrap!important}.pre-attendance-note strong{display:block!important;line-height:normal!important;background:#fff!important;width:max-content!important;padding-right:2mm!important}.pre-attendance-checks{display:grid!important;grid-template-columns:repeat(2,1fr)!important;gap:1.5mm!important}.pre-attendance-checks div{min-height:9mm!important;padding:2mm 2.5mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;font-size:8pt!important}.pre-attendance-sign{display:grid!important;grid-template-columns:1fr 1fr!important;gap:12mm!important;margin-top:11mm!important}.pre-attendance-sign span{padding-top:5mm!important;border-top:1px solid #526274!important;text-align:center!important;font-size:7.5pt!important}.pre-attendance-footer{position:absolute!important;right:10mm!important;bottom:5mm!important;left:10mm!important;border-top:1px solid #d5dde6!important;padding-top:1.5mm!important;color:#607085!important;font-size:6pt!important;text-align:center!important}@page{size:A4 portrait;margin:0}
@@ -9192,7 +9214,7 @@ function PreAttendancePrintSheet({
           <h1>MONOCENTER ALINHAMENTO TÉCNICO</h1>
           <p>Av. Itavuvu, 5341 · Jd. Santa Cecília · Sorocaba/SP · WhatsApp (15) 99657-4741</p>
         </div>
-        <strong className={`pre-attendance-badge ${serviceBanner.tone}`}><span>{serviceBanner.label}</span><small>{appointment.time || "Horário a confirmar"}</small></strong>
+        <strong className={`pre-attendance-badge ${serviceBanner.tone}`}><span>{serviceBanner.label}</span><small className="pre-attendance-badge-date">{scheduledDate}</small><small>{appointment.time || "Horário a confirmar"}</small>{appointment.leaveVehicle && <em>DEIXAR VEÍCULO</em>}</strong>
       </header>
       <div className="pre-attendance-document-title">FICHA DE PRÉ-ATENDIMENTO</div>
       <h2>Dados do agendamento</h2>
