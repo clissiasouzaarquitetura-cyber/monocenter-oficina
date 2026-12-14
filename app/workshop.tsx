@@ -523,6 +523,9 @@ type Appt = {
   lastEditedBy?: string;
   lastEditedAt?: string;
   startedAt?: string;
+  // Registrada somente quando o veículo chega fisicamente à oficina.
+  // Assim, um serviço já aprovado para outro dia não aparece como em andamento.
+  vehicleEnteredAt?: string;
   inProgress?: boolean;
   workshopPosition?: number | string;
   workshopPositionUpdatedBy?: string;
@@ -789,6 +792,7 @@ function apptClass(a: Appt) {
   if (a.type === "retorno") return "retorno";
   if (a.type === "garantia") return "garantia";
   if (a.type === "revisao") return "revisao";
+  if (a.serviceScheduled && !a.inProgress) return "scheduled-service";
   if (a.status === "servico" && conferenceStarted(a)) return "conference";
   if (a.status === "servico") return "servico";
   if (a.appointmentServiceType === "gabaritagem") return "gabaritagem";
@@ -798,10 +802,7 @@ function apptClass(a: Appt) {
   )
     return "alinhamento-balanceamento";
   if (a.status === "avaliou") return "orcamento";
-  if (
-    (a.serviceScheduled && a.status === "agendado") ||
-    !!a.serviceAppointmentId
-  )
+  if (a.serviceScheduled && a.status === "agendado")
     return "scheduled-service";
   if (a.inProgress) return "inprogress";
   return a.status;
@@ -815,6 +816,7 @@ const agendaStatusLabel = (a: Appt) => {
   if (a.type === "garantia") return "GARANTIA";
   if (a.type === "revisao" && !a.review)
     return a.reviewWithService ? "REVISÃO + SERVIÇO" : "REVISÃO 30 DIAS";
+  if (a.serviceScheduled && !a.inProgress) return "SERVIÇO APROVADO · AGENDADO";
   if (a.serviceScheduled && a.status === "agendado") return "SERVIÇO AGENDADO";
   if (a.serviceAppointmentId && a.serviceScheduledFor)
     return `SERVIÇO AGENDADO ${new Date(
@@ -2014,13 +2016,16 @@ export default function App({ initialState, user, onLogout }: any) {
               }
               const shouldStartScheduled =
                   !openProposalDirectly &&
-                  !!a.serviceScheduled && a.status === "agendado",
+                  !!a.serviceScheduled &&
+                  !a.inProgress &&
+                  a.date <= iso(new Date()),
                 shouldStart =
-                  !openProposalDirectly &&
-                  !a.startedAt &&
-                  a.status === "agendado" &&
-                  a.type !== "revisao" &&
-                  a.type !== "bloqueio",
+                  shouldStartScheduled ||
+                  (!openProposalDirectly &&
+                    !a.startedAt &&
+                    a.status === "agendado" &&
+                    a.type !== "revisao" &&
+                    a.type !== "bloqueio"),
                 opened: Appt = shouldStart
                   ? {
                       ...a,
@@ -2030,6 +2035,10 @@ export default function App({ initialState, user, onLogout }: any) {
                       }),
                       status: shouldStartScheduled ? "servico" : a.status,
                       inProgress: shouldStartScheduled ? true : a.inProgress,
+                      vehicleEnteredAt:
+                        shouldStartScheduled
+                          ? a.vehicleEnteredAt || new Date().toISOString()
+                          : a.vehicleEnteredAt,
                       _updatedAt: Date.now(),
                     }
                   : a;
@@ -4168,8 +4177,14 @@ export default function App({ initialState, user, onLogout }: any) {
                           },
                           source: Appt = {
                             ...activeAppointment,
-                            status: "avaliou",
+                            // O cliente já aprovou: o atendimento fica como
+                            // serviço aprovado, mas não entra em andamento
+                            // enquanto o veículo não chegar.
+                            status: "servico",
                             budget,
+                            serviceScheduled: true,
+                            inProgress: false,
+                            vehicleEnteredAt: undefined,
                             serviceScheduledFor: serviceScheduleDate,
                             serviceScheduledTime: serviceScheduleTime,
                             serviceAppointmentId: scheduledId,
@@ -4184,7 +4199,7 @@ export default function App({ initialState, user, onLogout }: any) {
                             id: scheduledId,
                             date: serviceScheduleDate,
                             time: serviceScheduleTime,
-                            status: "agendado",
+                            status: "servico",
                             // Esta é a cópia que vai para a Agenda. O registro
                             // original continua sendo o orçamento do WhatsApp.
                             quoteChannel: undefined,
@@ -4192,6 +4207,7 @@ export default function App({ initialState, user, onLogout }: any) {
                             sourceAppointmentId: activeAppointment.id,
                             serviceAppointmentId: undefined,
                             inProgress: false,
+                            vehicleEnteredAt: undefined,
                             startedAt: undefined,
                             conference: undefined,
                             scheduledBy: user.displayName,
@@ -4223,13 +4239,13 @@ export default function App({ initialState, user, onLogout }: any) {
                           }),
                         );
                         alert(
-                          `Serviço agendado para ${new Date(`${serviceScheduleDate}T12:00:00`).toLocaleDateString("pt-BR")}, às ${serviceScheduleTime}.`,
+                          `Serviço aprovado e agendado para ${new Date(`${serviceScheduleDate}T12:00:00`).toLocaleDateString("pt-BR")}, às ${serviceScheduleTime}. Você já pode abrir a proposta desse agendamento e imprimir a folha de pátio aprovada.`,
                         );
                         setView("agenda");
                         scrollTo(0, 0);
                       }}
                     >
-                      Agendar serviço
+                      Aprovar e agendar serviço
                     </button>
                   </div>
                   <div className="propactions">
@@ -4424,6 +4440,7 @@ export default function App({ initialState, user, onLogout }: any) {
                           internalReview:
                             activeAppointment.budget?.internalReview,
                         };
+                        const vehicleAlreadyArrived = activeAppointment.date <= iso(new Date());
                         const updated: Appt = {
                           ...activeAppointment,
                           ...(deliveryDate
@@ -4435,7 +4452,22 @@ export default function App({ initialState, user, onLogout }: any) {
                               }
                             : {}),
                           status: "servico",
-                          inProgress: true,
+                          inProgress: vehicleAlreadyArrived,
+                          vehicleEnteredAt: vehicleAlreadyArrived
+                            ? activeAppointment.vehicleEnteredAt || new Date().toISOString()
+                            : activeAppointment.vehicleEnteredAt,
+                          serviceScheduled:
+                            vehicleAlreadyArrived
+                              ? activeAppointment.serviceScheduled
+                              : true,
+                          serviceScheduledFor:
+                            vehicleAlreadyArrived
+                              ? activeAppointment.serviceScheduledFor
+                              : activeAppointment.date,
+                          serviceScheduledTime:
+                            vehicleAlreadyArrived
+                              ? activeAppointment.serviceScheduledTime
+                              : activeAppointment.time,
                           budget,
                           budgetEditedBy: user.displayName,
                           budgetEditedAt: new Date().toISOString(),
@@ -5167,12 +5199,15 @@ export default function App({ initialState, user, onLogout }: any) {
             }}
             save={(a: Appt) => {
               const isNewAppointment = !appointments.some((x) => x.id === a.id);
+              const now = new Date().toISOString();
               const updated = {
                 ...a,
+                vehicleEnteredAt:
+                  a.inProgress && !a.vehicleEnteredAt ? now : a.vehicleEnteredAt,
                 scheduledBy: a.scheduledBy || user.displayName,
-                createdAt: a.createdAt || new Date().toISOString(),
+                createdAt: a.createdAt || now,
                 lastEditedBy: user.displayName,
-                lastEditedAt: new Date().toISOString(),
+                lastEditedAt: now,
                 _updatedAt: Date.now(),
               };
               setDeletedAppointmentIds((ids) =>
@@ -5252,6 +5287,7 @@ export default function App({ initialState, user, onLogout }: any) {
             }: any) => {
               syncBlockedUntil.current = Date.now() + 4000;
               const skipPartsEvaluation = evaluateParts === "nao";
+              const vehicleAlreadyArrived = evaluationEntry.date <= iso(new Date());
               const opened: Appt = {
                 ...evaluationEntry,
                 vehicle: vehicle.trim(),
@@ -5262,7 +5298,12 @@ export default function App({ initialState, user, onLogout }: any) {
                   ? "avaliou"
                   : evaluationEntry.status,
                 partsEvaluationSkipped: skipPartsEvaluation,
-                inProgress: true,
+                // Para atendimento futuro, a recepção pode montar o
+                // orçamento antes, sem informar que o carro já está aqui.
+                inProgress: vehicleAlreadyArrived,
+                vehicleEnteredAt: vehicleAlreadyArrived
+                  ? evaluationEntry.vehicleEnteredAt || new Date().toISOString()
+                  : evaluationEntry.vehicleEnteredAt,
                 lastEditedBy: user.displayName,
                 lastEditedAt: new Date().toISOString(),
                 _updatedAt: Date.now(),
@@ -6084,7 +6125,7 @@ function Agenda({
     ).length,
     inProgressCount = calendarAppointments.filter(
       (a) =>
-        (a.inProgress || a.status === "servico") &&
+        a.inProgress &&
         !isEmployeeAbsence(a) &&
         a.budget?.processStatus !== "Finalizado",
     ).length,
@@ -7333,7 +7374,13 @@ function Agenda({
                       Excluir
                     </button>
                     {!isEmployeeAbsence(a) && a.status !== "faltou" && (
-                      <button onClick={() => start(a)}>
+                      <button onClick={() => {
+                        if (a.serviceScheduled && !a.inProgress && a.date > iso(new Date())) {
+                          alert("Este serviço já está aprovado, mas o veículo está agendado para " + fmt(a.date) + ". A folha aprovada pode ser impressa em ‘Abrir proposta’. Quando o veículo chegar, use este botão para iniciar o serviço.");
+                          return;
+                        }
+                        start(a);
+                      }}>
                         {a.type === "revisao" && !a.review
                           ? "Abrir revisão →"
                           : a.type === "retorno" && a.status === "agendado"
@@ -7342,11 +7389,12 @@ function Agenda({
                               ? "Abrir garantia →"
                               : a.budget?.processStatus === "Finalizado"
                                 ? "Visualizar atendimento →"
-                                : a.status === "servico"
-                                  ? "Abrir conferência →"
-                                  : a.serviceScheduled &&
-                                      a.status === "agendado"
-                                    ? "Iniciar serviço →"
+                                : a.serviceScheduled && !a.inProgress
+                                  ? a.date > iso(new Date())
+                                    ? "Aguardando o dia do serviço"
+                                    : "Iniciar serviço →"
+                                  : a.status === "servico"
+                                    ? "Abrir conferência →"
                                     : a.status === "avaliou"
                                       ? "Abrir orçamento →"
                                       : "Abrir atendimento →"}
@@ -9210,7 +9258,7 @@ function PrintDocuments({
           body.print-palette-gray .print-documents .proposal-a4 .print-delivery-date{background:#f3f4f5!important;border-color:#aeb6be!important;color:#27313a!important}
           body.print-palette-mono .print-documents .proposal-a4 .print-delivery-date{background:#fff!important;border-color:#111!important;color:#111!important}
           .print-documents .proposal-a4 .print-client-details{grid-template-columns:1.2fr .78fr 1fr 1.05fr!important}
-          .print-documents .proposal-a4 .approval-head-badge.has-delivery{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1.4mm!important;padding:2mm!important;min-height:20mm!important;box-sizing:border-box!important}.print-documents .proposal-a4 .approval-head-badge.has-delivery>span{font-size:8pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery{display:flex!important;flex-direction:column!important;gap:.6mm!important;padding-top:1.4mm!important;border-top:1.2pt solid currentColor!important;text-align:center!important;line-height:1.15!important}.print-documents .proposal-a4 .approval-head-delivery i{font-style:normal!important;font-size:5.7pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery b,.print-documents .proposal-a4 .approval-head-delivery em{font-size:7.2pt!important;font-weight:900!important;font-style:normal!important;overflow-wrap:anywhere!important}
+          .print-documents .proposal-a4 .approval-head-badge.has-delivery{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:1.4mm!important;padding:2mm!important;min-height:20mm!important;box-sizing:border-box!important}.print-documents .proposal-a4 .approval-head-badge.has-delivery>span{font-size:8pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery{display:flex!important;flex-direction:column!important;gap:.6mm!important;padding-top:1.4mm!important;border-top:1.2pt solid currentColor!important;text-align:center!important;line-height:1.15!important}.print-documents .proposal-a4 .approval-head-delivery i{font-style:normal!important;font-size:5.7pt!important;font-weight:900!important}.print-documents .proposal-a4 .approval-head-delivery .approval-head-entry-label{margin-top:1mm!important;padding-top:1mm!important;border-top:.7pt solid currentColor!important}.print-documents .proposal-a4 .approval-head-delivery b,.print-documents .proposal-a4 .approval-head-delivery em{font-size:7.2pt!important;font-weight:900!important;font-style:normal!important;overflow-wrap:anywhere!important}
         }
       `}</style>
       <style>{`@media print{body.print-orcamento .print-documents .budget-head>strong.approval-head-badge,body.print-proposta .print-documents .budget-head>strong.approval-head-badge,body.no-values .print-documents .budget-head>strong.approval-head-badge,body.print-palette-pastel .print-documents .budget-head>strong.approval-head-badge{background:#e2f4e8!important;color:#176b3a!important;border-color:#82c99a!important}}`}</style>
@@ -9400,6 +9448,14 @@ function PrintDocuments({
               : String(a.serviceTimeDuration ?? "").trim() || deliveryDate
           }
           deliveryNote={a.deliveryNote || ""}
+          vehicleEntryDate={
+            a.vehicleEnteredAt
+              ? new Date(a.vehicleEnteredAt).toLocaleDateString("pt-BR")
+              : a.inProgress && a.date
+                ? fmt(a.date)
+                : ""
+          }
+          vehicleEntryPending={a.status === "servico" && !a.inProgress}
         />
         <div className="a4-client print-client-details">
           <span>
@@ -9552,11 +9608,15 @@ function BudgetHead({
   approvalBadge = false,
   deliveryForecast = "",
   deliveryNote = "",
+  vehicleEntryDate = "",
+  vehicleEntryPending = false,
 }: {
   title: string;
   approvalBadge?: boolean;
   deliveryForecast?: string;
   deliveryNote?: string;
+  vehicleEntryDate?: string;
+  vehicleEntryPending?: boolean;
 }) {
   return (
     <header className="a4-head budget-head">
@@ -9567,13 +9627,13 @@ function BudgetHead({
         <p>WhatsApp (15) 99657-4741</p>
         <h2>{title}</h2>
       </div>
-      <strong className={approvalBadge ? `approval-head-badge${deliveryForecast ? " has-delivery" : ""}` : ""}>
+      <strong className={approvalBadge ? `approval-head-badge${deliveryForecast || vehicleEntryDate || vehicleEntryPending ? " has-delivery" : ""}` : ""}>
         {approvalBadge ? <>
           <span>APROVADO 👍</span>
-          {deliveryForecast && <small className="approval-head-delivery">
-            <i>DATA PREVISTA DE ENTREGA</i>
-            <b>{deliveryForecast}</b>
-            {deliveryNote && <em>{deliveryNote}</em>}
+          {(deliveryForecast || vehicleEntryDate || vehicleEntryPending) && <small className="approval-head-delivery">
+            {deliveryForecast && <><i>DATA PREVISTA DE ENTREGA</i><b>{deliveryForecast}</b>{deliveryNote && <em>{deliveryNote}</em>}</>}
+            <i className="approval-head-entry-label">DATA DE ENTRADA NA OFICINA</i>
+            <b>{vehicleEntryDate || (vehicleEntryPending ? "Aguardando entrada" : "Não informada")}</b>
           </small>}
         </> : DISPLAY_APPT.plate || "SEM PLACA"}
       </strong>
@@ -10892,7 +10952,7 @@ function GeometryReportsHub({
       (appointment) =>
         !isEmployeeAbsence(appointment) &&
         appointment.budget?.processStatus !== "Finalizado" &&
-        (appointment.inProgress || appointment.status === "servico"),
+        appointment.inProgress,
     )
     .sort(
       (first, second) =>
@@ -12529,8 +12589,7 @@ function Reports({
     .filter(
       (a) =>
         (a.inProgress ||
-          a.status === "servico" ||
-          (a.type === "revisao" && a.reviewWithService && !!a.review)) &&
+          (a.type === "revisao" && a.reviewWithService && !!a.review && a.inProgress)) &&
         !isEmployeeAbsence(a) &&
         a.budget?.processStatus !== "Finalizado",
     )
