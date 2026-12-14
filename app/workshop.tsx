@@ -10408,13 +10408,13 @@ function PurchaseOrders({
         .purchase-order-actions .print-order{border-color:#2563eb;background:#eef5ff;color:#174ea6}
         @media print{
           @page{size:A4 portrait;margin:0}
-          html:has(body.print-purchase-order),body.print-purchase-order{width:210mm!important;min-height:297mm!important;height:auto!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important;color:#111!important}
+          html:has(body.print-purchase-order),body.print-purchase-order{width:210mm!important;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important;color:#111!important}
           body.print-purchase-order *{visibility:hidden!important}
           body.print-purchase-order .purchase-print-sheet,
           body.print-purchase-order .purchase-print-sheet *{visibility:visible!important}
-          body.print-purchase-order .purchase-page{position:static!important;width:210mm!important;height:auto!important;min-height:297mm!important;margin:0!important;padding:0!important;overflow:visible!important}
+          body.print-purchase-order .purchase-page{position:static!important;width:210mm!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important}
           body.print-purchase-order .purchase-page>*:not(.purchase-print-sheet):not(style){display:none!important}
-          body.print-purchase-order .purchase-print-sheet{display:block!important;position:relative!important;z-index:999999;top:auto!important;left:auto!important;width:210mm!important;height:auto!important;min-height:297mm!important;box-sizing:border-box;margin:0!important;padding:7mm 9mm 10mm!important;overflow:visible!important;background:#fff!important;color:#111!important;font-family:Arial,sans-serif}
+          body.print-purchase-order .purchase-print-sheet{display:block!important;position:relative!important;z-index:999999;top:auto!important;left:auto!important;width:210mm!important;height:auto!important;min-height:0!important;box-sizing:border-box;margin:0!important;padding:7mm 9mm 10mm!important;overflow:visible!important;background:#fff!important;color:#111!important;font-family:Arial,sans-serif}
           .purchase-print-head{display:grid!important;grid-template-columns:1fr auto;gap:4mm;align-items:start;padding-bottom:2mm;border-bottom:1.5px solid #111}
           .purchase-print-brand{display:grid;gap:1mm}.purchase-print-brand b{font-size:15px;letter-spacing:.04em}.purchase-print-brand small{font-size:8px;text-transform:uppercase}
           .purchase-print-title{text-align:right}.purchase-print-title b{display:block;font-size:14px}.purchase-print-title span{font-size:9px}
