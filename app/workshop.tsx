@@ -11047,10 +11047,29 @@ function AttendanceSummary({
           </div>
         </section>
       </div>
+      {appointment.geometryReport && (
+        <section className="summary-card saved-geometry-summary">
+          <div>
+            <h2>Laudo de geometria</h2>
+            <p>
+              Laudo salvo{appointment.geometryReport.savedAt
+                ? ` em ${new Date(appointment.geometryReport.savedAt).toLocaleString("pt-BR")}`
+                : " para este atendimento"}.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="geometry-report"
+            onClick={() => setSummaryView("geometry")}
+          >
+            Abrir laudo salvo
+          </button>
+        </section>
+      )}
       <div className="summary-actions">
         <button onClick={onBack}>← Voltar à agenda</button>
         <button className="geometry-report" onClick={() => setSummaryView("geometry")}>
-          Laudo de geometria técnica
+          {appointment.geometryReport ? "Abrir laudo salvo" : "Importar laudo de geometria"}
         </button>
         <button className="share-pdf" onClick={shareAsPdf}>
           Compartilhar em PDF
@@ -11069,8 +11088,10 @@ function AttendanceSummary({
         .attendance-responsibles span{font-size:12px;color:#667085}
         .summary-actions .share-pdf{background:#087f45;color:#fff;border-color:#087f45}
         .summary-actions .geometry-report{background:#111d2b;color:#fff;border-color:#111d2b}
+        .saved-geometry-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;border-color:#91cba7;background:#f3fbf5}.saved-geometry-summary h2{margin-bottom:5px;color:#176b3a}.saved-geometry-summary p{margin:0;color:#376c4a}.saved-geometry-summary .geometry-report{flex:0 0 auto;border:1px solid #176b3a;border-radius:8px;padding:10px 13px;background:#176b3a;color:#fff;font-weight:900;cursor:pointer}
         @media(max-width:700px){
           .attendance-responsibles>div{grid-template-columns:1fr}
+          .saved-geometry-summary{align-items:stretch;flex-direction:column}
           .attendance-summary .summary-actions{display:grid;grid-template-columns:1fr;gap:10px}
           .attendance-summary .summary-actions button{width:100%}
         }
