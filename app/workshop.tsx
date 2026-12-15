@@ -465,6 +465,8 @@ type Appt = {
   km: string;
   note: string;
   internalNote?: string;
+  // Registro livre para atendimentos que não geram avaliação nem orçamento.
+  attendanceNote?: string;
   type: "cliente" | "retorno" | "garantia" | "revisao" | "bloqueio";
   appointmentServiceType?:
     | "gabaritagem"
@@ -694,6 +696,8 @@ const conferenceStarted = (a: Appt) =>
 const completedAttendanceLabel = (a: Appt) => {
   if (a.type === "revisao" && !a.reviewWithService)
     return "Atendimento finalizado (Revisão 30 dias)";
+  if (a.attendanceNote?.trim())
+    return "Atendimento finalizado (Anotação registrada)";
   if (a.status === "servico")
     return "Atendimento finalizado (Serviço executado)";
   return "Atendimento finalizado (Avaliação)";
@@ -5364,28 +5368,65 @@ export default function App({ initialState, user, onLogout }: any) {
               vehicle,
               plate,
               evaluateParts,
+              attendanceNote,
             }: any) => {
               syncBlockedUntil.current = Date.now() + 4000;
               const skipPartsEvaluation = evaluateParts === "nao";
+              const noteOnlyAttendance = evaluateParts === "anotacao";
               const vehicleAlreadyArrived = evaluationEntry.date <= iso(new Date());
+              const completedAt = new Date().toISOString();
               const opened: Appt = {
                 ...evaluationEntry,
                 vehicle: vehicle.trim(),
                 plate: plate.trim().toLocaleUpperCase("pt-BR"),
                 tech: selectedEvaluator,
                 startedAt,
-                status: skipPartsEvaluation
+                status: noteOnlyAttendance
+                  ? "servico"
+                  : skipPartsEvaluation
                   ? "avaliou"
                   : evaluationEntry.status,
-                partsEvaluationSkipped: skipPartsEvaluation,
+                partsEvaluationSkipped: skipPartsEvaluation || noteOnlyAttendance,
+                attendanceNote: noteOnlyAttendance ? attendanceNote.trim() : evaluationEntry.attendanceNote,
                 // Para atendimento futuro, a recepção pode montar o
                 // orçamento antes, sem informar que o carro já está aqui.
-                inProgress: vehicleAlreadyArrived,
+                inProgress: noteOnlyAttendance ? false : vehicleAlreadyArrived,
                 vehicleEnteredAt: vehicleAlreadyArrived
                   ? evaluationEntry.vehicleEnteredAt || new Date().toISOString()
                   : evaluationEntry.vehicleEnteredAt,
+                budget: noteOnlyAttendance
+                  ? {
+                      parts: [],
+                      selectedServices: [],
+                      serviceQty: {},
+                      servicePrices: {},
+                      serviceCourtesy: {},
+                      manualServices: [],
+                      proposalPaymentOptions: { pix: true, card: true, card10: false },
+                      patioNotes: "",
+                      exclusions: {},
+                      processStatus: "Finalizado",
+                    }
+                  : evaluationEntry.budget,
+                conference: noteOnlyAttendance
+                  ? {
+                      checks: evaluationEntry.conference?.checks ?? {},
+                      geometry: evaluationEntry.conference?.geometry ?? {},
+                      finalizedAt: completedAt,
+                      finalizedBy: user.displayName,
+                      finalization: {
+                        serviceCompleted: true,
+                        vehicleReleased: true,
+                        clientOriented: true,
+                        note: attendanceNote.trim(),
+                        technician: selectedEvaluator,
+                        executor: selectedEvaluator,
+                        checker: user.displayName,
+                      },
+                    }
+                  : evaluationEntry.conference,
                 lastEditedBy: user.displayName,
-                lastEditedAt: new Date().toISOString(),
+                lastEditedAt: completedAt,
                 _updatedAt: Date.now(),
               };
               DISPLAY_APPT = opened;
@@ -5438,9 +5479,9 @@ export default function App({ initialState, user, onLogout }: any) {
               }
               setCheckOpen(false);
               setPartsOpen(false);
-              setServicesOpen(skipPartsEvaluation);
+              setServicesOpen(skipPartsEvaluation && !noteOnlyAttendance);
               setEvaluationEntry(null);
-              setView(skipPartsEvaluation ? "orcamento" : "avaliacao");
+              setView(noteOnlyAttendance ? "agenda" : skipPartsEvaluation ? "orcamento" : "avaliacao");
               scrollTo(0, 0);
             }}
           />
@@ -8037,6 +8078,12 @@ function AttendancePreviewModal({ appointment, roundStep, close, openEntryCheckl
               <b>Observação interna da equipe</b>
               {appointment.internalNote?.trim() || "Nenhuma observação interna."}
             </p>
+            {appointment.attendanceNote?.trim() && (
+              <p className="attendance-preview-note attendance-preview-attendance-note">
+                <b>Anotação do atendimento — verificado e realizado</b>
+                {appointment.attendanceNote}
+              </p>
+            )}
             {budget?.patioNotes?.trim() && (
               <p className="attendance-preview-note"><b>Orientações para o pátio</b>{budget.patioNotes}</p>
             )}
@@ -8087,12 +8134,14 @@ function AttendancePreviewModal({ appointment, roundStep, close, openEntryCheckl
         .attendance-preview-note{display:block!important;padding:10px;border-radius:8px;background:#f4f7fa;white-space:pre-wrap}
         .attendance-preview-note b{display:block;margin-bottom:4px}
         .attendance-preview-internal-note{background:#fff4cc!important;border-left:4px solid #d98b00;color:#5d3b00}
+        .attendance-preview-attendance-note{background:#e8f7ee!important;border-left:4px solid #16864b;color:#123f27}
         .entry-checklist-summary-card{display:grid;gap:9px}.entry-checklist-summary-card .attendance-preview-section-title strong{font-size:13px}.entry-checklist-open{justify-self:start;border:1px solid #7ca0c7;border-radius:8px;padding:9px 11px;background:#eef5fc;color:#173e68;font-size:12px;font-weight:900;cursor:pointer}
         .attendance-preview-footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 24px 24px}.attendance-preview-footer-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
         .attendance-preview-footer small{color:var(--muted,#5d6878)}
         .attendance-preview-footer button{white-space:nowrap}
         .dark .attendance-preview-items>div,.dark .attendance-preview-note,.dark .attendance-preview-badges>*,.dark .attendance-evaluation-items .evaluation-result{background:#1c2938}
         .dark .attendance-preview-internal-note{background:#493713!important;color:#ffe29a}
+        .dark .attendance-preview-attendance-note{background:#173c29!important;color:#bcf6d5}
         @media(max-width:720px){
           .attendance-preview-backdrop{padding:8px}
           .attendance-preview-modal{max-height:calc(100vh - 16px)}
@@ -8124,6 +8173,7 @@ function EvaluationStartModal({
       startedAt: appointment.startedAt || now,
       vehicle: appointment.vehicle || "",
       plate: appointment.plate || "",
+      attendanceNote: appointment.attendanceNote || "",
     });
   return (
     <div className="backdrop">
@@ -8151,7 +8201,7 @@ function EvaluationStartModal({
         </div>
         <section>
           <label className="wide">
-            Será feita avaliação de peças?
+            Qual atendimento será feito?
             <select
               required
               value={form.evaluateParts}
@@ -8164,10 +8214,13 @@ function EvaluationStartModal({
               <option value="nao">
                 Não — ir direto para orçamento de serviços
               </option>
+              <option value="anotacao">
+                Apenas anotação — finalizar sem avaliação ou orçamento
+              </option>
             </select>
           </label>
           <label>
-            {form.evaluateParts === "nao"
+            {form.evaluateParts === "nao" || form.evaluateParts === "anotacao"
               ? "Responsável pelo atendimento"
               : "Quem está avaliando"}
             <select
@@ -8220,9 +8273,24 @@ function EvaluationStartModal({
               }
             />
           </label>
+          {form.evaluateParts === "anotacao" && (
+            <label className="wide">
+              O que foi verificado e feito no atendimento?
+              <textarea
+                required
+                value={form.attendanceNote}
+                placeholder="Ex.: Verificado barulho na suspensão dianteira; reapertados os componentes e orientado o cliente."
+                onChange={(event) =>
+                  setForm({ ...form, attendanceNote: event.target.value })
+                }
+              />
+            </label>
+          )}
         </section>
         <p className="evaluation-start-help">
-          {form.evaluateParts === "nao"
+          {form.evaluateParts === "anotacao"
+            ? "A anotação ficará salva no resumo do atendimento e o atendimento será finalizado, sem criar avaliação de peças ou orçamento."
+            : form.evaluateParts === "nao"
             ? "A dispensa da avaliação ficará registrada e o orçamento abrirá diretamente na parte de serviços."
             : "O avaliador ficará registrado separadamente do usuário que está preenchendo o sistema."}
         </p>
@@ -8231,7 +8299,9 @@ function EvaluationStartModal({
             Cancelar
           </button>
           <button type="submit" className="primary">
-            {form.evaluateParts === "nao"
+            {form.evaluateParts === "anotacao"
+              ? "Salvar anotação e finalizar atendimento"
+              : form.evaluateParts === "nao"
               ? "Confirmar e abrir orçamento →"
               : "Confirmar e abrir avaliação →"}
           </button>
