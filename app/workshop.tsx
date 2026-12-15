@@ -6255,7 +6255,9 @@ function Agenda({
       if (appointment.budget?.processStatus === "Finalizado")
         return "Finalizado";
       if (appointment.status === "faltou") return "Faltou";
-      if (appointment.inProgress || appointment.status === "servico")
+      // Um serviço aprovado para uma data futura não é veículo em andamento.
+      // Ele só recebe esse status quando a recepção confirma a entrada física.
+      if (appointment.inProgress)
         return "Em andamento";
       return "";
     },
@@ -7423,7 +7425,9 @@ function Agenda({
                       )}
                     {!isEmployeeAbsence(a) &&
                       a.budget?.processStatus !== "Finalizado" &&
-                      (a.status === "agendado" || a.status === "faltou") && (
+                      (a.status === "agendado" ||
+                        a.status === "faltou" ||
+                        (a.serviceScheduled && !a.inProgress)) && (
                         <button
                           className={`no-show-action${a.status === "faltou" ? " undo" : ""}`}
                           onClick={() => markNoShow(a)}
