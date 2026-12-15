@@ -4917,8 +4917,27 @@ export default function App({ initialState, user, onLogout }: any) {
                       };
                       DISPLAY_APPT = updated;
                       setActiveAppointment(updated);
+                      // Orçamentos enviados pelo WhatsApp possuem uma ficha
+                      // original e outra na agenda. Ao finalizar uma delas,
+                      // as duas precisam registrar o mesmo encerramento.
+                      const ownerId =
+                        activeAppointment.sourceAppointmentId ??
+                        activeAppointment.id;
                       setAppointments((list) =>
-                        list.map((a) => (a.id === updated.id ? updated : a)),
+                        list.map((a) =>
+                          a.id === ownerId || a.sourceAppointmentId === ownerId
+                            ? {
+                                ...a,
+                                status: "servico",
+                                inProgress: false,
+                                budget: updated.budget,
+                                conference: updated.conference,
+                                lastEditedBy: user.displayName,
+                                lastEditedAt: updated.lastEditedAt,
+                                _updatedAt: Date.now(),
+                              }
+                            : a,
+                        ),
                       );
                       setView("agenda");
                       scrollTo(0, 0);
@@ -5992,9 +6011,29 @@ function Agenda({
 }: any) {
   // Orçamentos iniciados pelo WhatsApp ficam somente no relatório até que
   // sejam enviados manualmente para a agenda.
-  const calendarAppointments = (data as Appt[]).filter(
-    (appointment) => appointment.quoteChannel !== "whatsapp",
-  );
+  const allAppointments = data as Appt[];
+  const calendarAppointments = allAppointments
+    .filter((appointment) => appointment.quoteChannel !== "whatsapp")
+    .map((appointment) => {
+      // Corrige também as agendas já existentes: se a ficha original do
+      // orçamento Whats foi finalizada, a cópia agendada deve ser exibida
+      // como finalizada, nunca como serviço pendente.
+      const source = appointment.sourceAppointmentId
+        ? allAppointments.find((item) => item.id === appointment.sourceAppointmentId)
+        : undefined;
+      const sourceFinished =
+        source?.budget?.processStatus === "Finalizado" ||
+        !!source?.conference?.finalizedAt;
+      if (!sourceFinished) return appointment;
+      return {
+        ...appointment,
+        status: "servico" as const,
+        inProgress: false,
+        budget: source?.budget ?? appointment.budget,
+        conference: source?.conference ?? appointment.conference,
+        geometryReport: source?.geometryReport ?? appointment.geometryReport,
+      };
+    });
   const today = new Date(),
     todayIso = iso(today),
     tomorrow = new Date(today);
