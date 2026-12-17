@@ -723,6 +723,18 @@ const conferenceStarted = (a: Appt) =>
   !!a.conference?.finalization?.vehicleReleased ||
   !!a.conference?.finalization?.clientOriented ||
   !!a.conference?.finalization?.note?.trim();
+const appointmentServiceTypeLabel = (a: Appt) => {
+  const labels: Record<string, string> = {
+    gabaritagem: "Avaliação gabaritagem",
+    pecas: "Orçamento: peças",
+    alinhamento_3d: "Alinhamento 3D",
+    alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
+    alinhamento_balanceamento: "Alinhamento e balanceamento",
+    alinhamento_balanceamento_montagem: "Alinhamento, balanceamento e montagem",
+    servicos: "Serviços gerais",
+  };
+  return labels[a.appointmentServiceType || ""] || "Serviço aprovado";
+};
 const completedAttendanceLabel = (a: Appt) => {
   if (a.type === "revisao" && !a.reviewWithService)
     return "Atendimento finalizado (Revisão 30 dias)";
@@ -747,7 +759,7 @@ const workshopServiceLabel = (appointment: Appt) => {
       : "Revisão 30 dias";
   if (appointment.type === "retorno") return "Retorno";
   if (appointment.type === "garantia") return "Garantia";
-  if (appointment.status === "servico") return "Serviço aprovado";
+  if (appointment.status === "servico") return appointmentServiceTypeLabel(appointment);
   if (appointment.appointmentServiceType === "gabaritagem")
     return "Gabaritagem";
   if (appointment.appointmentServiceType === "alinhamento_3d_gabaritagem")
@@ -862,7 +874,8 @@ const agendaStatusLabel = (a: Appt) => {
   if (a.type === "garantia") return "GARANTIA";
   if (a.type === "revisao" && !a.review)
     return a.reviewWithService ? "REVISÃO + SERVIÇO" : "REVISÃO 30 DIAS";
-  if (a.serviceScheduled && !a.inProgress) return "SERVIÇO APROVADO · AGENDADO";
+  if (a.serviceScheduled && !a.inProgress)
+    return `${appointmentServiceTypeLabel(a).toLocaleUpperCase("pt-BR")} · AGENDADO`;
   if (a.serviceScheduled && a.status === "agendado") return "SERVIÇO AGENDADO";
   if (a.serviceAppointmentId && a.serviceScheduledFor)
     return `SERVIÇO AGENDADO ${new Date(
@@ -874,7 +887,7 @@ const agendaStatusLabel = (a: Appt) => {
   if (a.status === "avaliou") return "AGUARDANDO ORÇAMENTO";
   if (a.status === "servico" && conferenceStarted(a)) return "EM CONFERÊNCIA";
   if (a.status === "servico" && a.inProgress)
-    return "SERVIÇO APROVADO · EM ANDAMENTO";
+    return `${appointmentServiceTypeLabel(a).toLocaleUpperCase("pt-BR")} · EM ANDAMENTO`;
   if (a.status === "servico") return "AGUARDANDO CONFERÊNCIA";
   if (a.inProgress) return "AGUARDANDO AVALIAÇÃO";
   return a.status.toUpperCase();
@@ -6366,9 +6379,9 @@ function Agenda({
       if (appointment.type === "revisao") return "Revisão 30 dias";
       if (appointment.type === "retorno") return "Retorno";
       if (appointment.type === "garantia") return "Garantia";
-      if (appointment.serviceScheduled) return "Serviço agendado";
+      if (appointment.serviceScheduled) return appointmentServiceTypeLabel(appointment);
       if (appointment.status === "avaliou") return "Orçamento";
-      if (appointment.status === "servico") return "Serviço aprovado";
+      if (appointment.status === "servico") return appointmentServiceTypeLabel(appointment);
       return "Agendamento";
     };
   const weeklyProgressLabel = (appointment: Appt) => {
@@ -9260,8 +9273,20 @@ function PreAttendancePrintSheet({
       return { label: "RETORNO", tone: "retorno" };
     if (appointment.type === "garantia")
       return { label: "GARANTIA", tone: "garantia" };
-    if (appointment.status === "servico")
-      return { label: "SERVIÇO APROVADO", tone: "servico" };
+    if (appointment.status === "servico") {
+      const isGabaritagem =
+        appointment.appointmentServiceType === "gabaritagem" ||
+        appointment.appointmentServiceType === "alinhamento_3d_gabaritagem";
+      const isAlignment = [
+        "alinhamento_3d",
+        "alinhamento_balanceamento",
+        "alinhamento_balanceamento_montagem",
+      ].includes(appointment.appointmentServiceType || "");
+      return {
+        label: appointmentServiceTypeLabel(appointment).toLocaleUpperCase("pt-BR"),
+        tone: isGabaritagem ? "gabaritagem" : isAlignment ? "alinhamento" : "servico",
+      };
+    }
     if (appointment.appointmentServiceType === "gabaritagem")
       return { label: "AVALIAÇÃO GABARITAGEM", tone: "gabaritagem" };
     if (appointment.appointmentServiceType === "alinhamento_3d_gabaritagem")
