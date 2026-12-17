@@ -290,6 +290,35 @@ const isGabaritagemManualService = (service: any) =>
   /gabarit|alinhamento técnico|longarina|eixo traseiro|solda/i.test(
     String(service?.name ?? ""),
   );
+// Um orçamento iniciado pelo WhatsApp pode começar como uma prévia genérica.
+// Ao ser aprovado, a agenda deve refletir os itens que foram realmente escolhidos.
+const appointmentTypeFromBudget = (
+  budget?: Pick<BudgetState, "parts" | "selectedServices" | "manualServices">,
+): Appt["appointmentServiceType"] => {
+  const parts = (budget?.parts ?? []).filter(
+    (part: any) => String(part?.item ?? part?.name ?? "").trim() && Number(part?.qty ?? 1) > 0,
+  );
+  if (parts.length) return "pecas";
+
+  const services = budget?.selectedServices ?? [];
+  const manualServices = budget?.manualServices ?? [];
+  const hasAlignment = services.some((index) => [0, 1, 2].includes(index)) ||
+    manualServices.some((service: any) => /alinhamento.*(?:3\s*d|direç)/i.test(String(service?.name ?? "")));
+  const hasBalance = services.some((index) => [3, 4, 5].includes(index)) ||
+    manualServices.some((service: any) => /balanceamento/i.test(String(service?.name ?? "")));
+  const hasMounting = services.some((index) => [6, 7, 8].includes(index)) ||
+    manualServices.some((service: any) => /montagem.*pneu/i.test(String(service?.name ?? "")));
+  const hasGabaritagem = services.some((index) => [14, 15].includes(index)) ||
+    manualServices.some(isGabaritagemManualService);
+
+  if (hasAlignment && hasGabaritagem) return "alinhamento_3d_gabaritagem";
+  if (hasGabaritagem) return "gabaritagem";
+  if (hasAlignment && hasBalance && hasMounting)
+    return "alinhamento_balanceamento_montagem";
+  if (hasAlignment && hasBalance) return "alinhamento_balanceamento";
+  if (hasAlignment) return "alinhamento_3d";
+  return "servicos";
+};
 const encodeBudgetTransfer = (value: unknown) => {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   let binary = "";
@@ -2305,7 +2334,10 @@ export default function App({ initialState, user, onLogout }: any) {
                 km: "",
                 note: "Orçamento solicitado pelo WhatsApp.",
                 type: "cliente",
-                appointmentServiceType: "pecas",
+                appointmentServiceType:
+                  mode === "rapido"
+                    ? "alinhamento_balanceamento"
+                    : "pecas",
                 status: "avaliou",
                 quoteChannel: "whatsapp",
                 quoteMode: mode,
@@ -4247,6 +4279,7 @@ export default function App({ initialState, user, onLogout }: any) {
                           },
                           source: Appt = {
                             ...activeAppointment,
+                            appointmentServiceType: appointmentTypeFromBudget(budget),
                             // O cliente já aprovou: o atendimento fica como
                             // serviço aprovado, mas não entra em andamento
                             // enquanto o veículo não chegar.
@@ -5143,6 +5176,7 @@ export default function App({ initialState, user, onLogout }: any) {
               const now = new Date().toISOString();
               const scheduled: Appt = {
                 ...source,
+                appointmentServiceType: appointmentTypeFromBudget(source.budget),
                 id: Date.now(),
                 date,
                 time,
@@ -5173,6 +5207,7 @@ export default function App({ initialState, user, onLogout }: any) {
                 ...list.map((appointment) => appointment.id === source.id
                   ? {
                       ...appointment,
+                      appointmentServiceType: appointmentTypeFromBudget(source.budget),
                       serviceScheduled: true,
                       serviceScheduledFor: date,
                       serviceScheduledTime: time,
