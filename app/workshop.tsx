@@ -934,6 +934,7 @@ export default function App({ initialState, user, onLogout }: any) {
     [attendancePreview, setAttendancePreview] = useState<Appt | null>(null),
     [preAttendancePrint, setPreAttendancePrint] = useState<Appt | null>(null),
     [preAttendanceShowValues, setPreAttendanceShowValues] = useState(false),
+    [attendanceEvaluationPrint, setAttendanceEvaluationPrint] = useState<Appt | null>(null),
     [vehicleEntryChecklist, setVehicleEntryChecklist] = useState<Appt | null>(null),
     [activeAppointment, setActiveAppointment] = useState<Appt | null>(() => {
       if (typeof window === "undefined") return null;
@@ -2234,6 +2235,15 @@ export default function App({ initialState, user, onLogout }: any) {
               // Aguarda a ficha receber os dados do cliente antes de abrir a impressão.
               window.setTimeout(
                 () => printWithTemporaryPage("print-pre-attendance", "size:A4 portrait;margin:0"),
+                80,
+              );
+            }}
+            printAttendanceEvaluation={(a: Appt) => {
+              setAttendanceEvaluationPrint(a);
+              // A ficha é própria para o verso da pré-atendimento e recebe
+              // os dados do cliente antes de chamar a janela de impressão.
+              window.setTimeout(
+                () => printWithTemporaryPage("print-attendance-evaluation", "size:A4 portrait;margin:0"),
                 80,
               );
             }}
@@ -5689,6 +5699,7 @@ export default function App({ initialState, user, onLogout }: any) {
           roundStep={roundStep}
         />
         <PreAttendancePrintSheet appointment={preAttendancePrint} appointments={appointments} showBudgetValues={preAttendanceShowValues} roundStep={roundStep} />
+        <AttendanceEvaluationWorksheet appointment={attendanceEvaluationPrint} />
         <PrintDocuments
           parts={parts}
           selectedServices={selectedServices}
@@ -6096,6 +6107,7 @@ function Agenda({
   edit,
   preview,
   printPreAttendance,
+  printAttendanceEvaluation,
   vehicleLeft,
   markNoShow,
   remove,
@@ -7545,6 +7557,14 @@ function Agenda({
                         onClick={() => printPreAttendance(a)}
                       >
                         Imprimir pré-atendimento
+                      </button>
+                    )}
+                    {!isEmployeeAbsence(a) && (
+                      <button
+                        className="pre-attendance-button evaluation-worksheet-button"
+                        onClick={() => printAttendanceEvaluation(a)}
+                      >
+                        Imprimir ficha de avaliação
                       </button>
                     )}
                     {!isEmployeeAbsence(a) &&
@@ -9229,6 +9249,57 @@ function InvoicePreparationPrintSheet({
       </table>
       <div className="invoice-note-warning"><b>Preenchimento manual:</b> informe nesta folha os códigos dos produtos e os fornecedores que serão utilizados na nota. Esses campos ficam em branco propositalmente e não alteram o orçamento do cliente.</div>
       <footer className="invoice-note-footer"><span>Conferido por</span><span>Observação / referência da nota</span></footer>
+    </section>
+  );
+}
+function AttendanceEvaluationWorksheet({ appointment }: { appointment: Appt | null }) {
+  if (!appointment) return null;
+  const columns = [
+    ITEMS.slice(0, Math.ceil(ITEMS.length / 2)),
+    ITEMS.slice(Math.ceil(ITEMS.length / 2)),
+  ];
+  return (
+    <section className="attendance-evaluation-worksheet" aria-hidden="true">
+      <style>{`
+        .attendance-evaluation-worksheet{display:none}
+        @media print{
+          body.print-attendance-evaluation .app>aside,
+          body.print-attendance-evaluation main>header,
+          body.print-attendance-evaluation main>:not(.attendance-evaluation-worksheet){display:none!important}
+          body.print-attendance-evaluation .app,body.print-attendance-evaluation main{display:block!important;margin:0!important;padding:0!important;background:#fff!important}
+          body.print-attendance-evaluation .attendance-evaluation-worksheet,
+          body.print-attendance-evaluation .attendance-evaluation-worksheet *{visibility:visible!important}
+          body.print-attendance-evaluation .attendance-evaluation-worksheet{display:block!important;position:fixed!important;inset:0!important;width:210mm!important;height:297mm!important;box-sizing:border-box!important;padding:9mm 10mm!important;background:#fff!important;color:#162335!important;font-family:Arial,sans-serif!important}
+          .attendance-evaluation-worksheet .ae-head{display:grid!important;grid-template-columns:34mm 1fr 33mm!important;gap:3mm!important;align-items:stretch!important;padding-bottom:3mm!important;border-bottom:.45mm solid #cbd5df!important}
+          .attendance-evaluation-worksheet .ae-head img{width:31mm!important;height:19mm!important;object-fit:contain!important;align-self:center!important}
+          .attendance-evaluation-worksheet .ae-title{display:grid!important;place-items:center!important;padding:2.5mm 4mm!important;border:1px solid #b9c9d9!important;border-radius:1.5mm!important;background:#edf3f8!important;text-align:center!important}
+          .attendance-evaluation-worksheet .ae-title strong{font-size:12pt!important}.attendance-evaluation-worksheet .ae-title small{margin-top:.8mm!important;font-size:6.5pt!important}
+          .attendance-evaluation-worksheet .ae-badge{display:grid!important;place-items:center!important;border:1px solid #d6a800!important;border-radius:1.5mm!important;background:#fff1b8!important;color:#5c4700!important;font-size:10pt!important;font-weight:900!important;text-align:center!important}
+          .attendance-evaluation-worksheet .ae-document-title{margin:2mm 0!important;padding:1mm 2mm!important;border:1px solid #cbd5df!important;border-radius:1.2mm!important;background:#f4f7fa!important;color:#42536a!important;font-size:7.5pt!important;font-weight:900!important;text-align:center!important;letter-spacing:.12mm!important}
+          .attendance-evaluation-worksheet .ae-client{display:grid!important;grid-template-columns:1.1fr 1.2fr .7fr!important;gap:2mm!important;margin-bottom:3mm!important}
+          .attendance-evaluation-worksheet .ae-client div{min-height:11mm!important;padding:1.7mm 2.5mm!important;border:1px solid #b9c9d9!important;border-radius:1.2mm!important;background:#fff!important}
+          .attendance-evaluation-worksheet .ae-client small{display:block!important;color:#526274!important;font-size:6.4pt!important;font-weight:900!important;text-transform:uppercase!important}.attendance-evaluation-worksheet .ae-client b{display:block!important;margin-top:1mm!important;font-size:10pt!important;overflow-wrap:anywhere!important}
+          .attendance-evaluation-worksheet .ae-instruction{margin:0 0 2.5mm!important;padding:1.8mm 3mm!important;border-left:2mm solid #d1a300!important;background:#fff8d7!important;color:#5f4700!important;font-size:8.4pt!important;line-height:1.3!important}
+          .attendance-evaluation-worksheet .ae-columns{display:grid!important;grid-template-columns:1fr 1fr!important;gap:3mm!important}.attendance-evaluation-worksheet .ae-list{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important}.attendance-evaluation-worksheet .ae-list th{padding:1.4mm 1.8mm!important;border:1px solid #aebdca!important;background:#eef3f7!important;color:#273c53!important;font-size:7.3pt!important;text-align:left!important}.attendance-evaluation-worksheet .ae-list th:first-child{width:8mm!important;text-align:center!important}.attendance-evaluation-worksheet .ae-list th:last-child{width:34mm!important}.attendance-evaluation-worksheet .ae-list td{height:6.4mm!important;padding:1mm 1.8mm!important;border:1px solid #c9d4dd!important;font-size:8.1pt!important;line-height:1.12!important;vertical-align:middle!important}.attendance-evaluation-worksheet .ae-list td:first-child{text-align:center!important;font-weight:900!important;color:#42536a!important}.attendance-evaluation-worksheet .ae-list td:nth-child(2){font-weight:750!important}.attendance-evaluation-worksheet .ae-write-line{display:block!important;width:100%!important;border-bottom:.35mm solid #718196!important}
+          .attendance-evaluation-worksheet .ae-footer{margin-top:3mm!important;padding:2mm 2.5mm!important;border:1px solid #c9d4dd!important;border-radius:1.2mm!important;color:#526274!important;font-size:7.2pt!important}.attendance-evaluation-worksheet .ae-footer span{display:inline-block!important;min-width:55mm!important;margin-left:2mm!important;border-bottom:.35mm solid #718196!important}@page{size:A4 portrait;margin:0}
+        }
+      `}</style>
+      <header className="ae-head">
+        <img src="/logo-monocenter.jpg" alt="Monocenter" />
+        <div className="ae-title"><strong>MONOCENTER ALINHAMENTO TÉCNICO</strong><small>Av. Itavuvu, 5341 · Jd. Santa Cecília · Sorocaba/SP · WhatsApp (15) 99657-4741</small></div>
+        <strong className="ae-badge">AVALIAÇÃO<br />TÉCNICA</strong>
+      </header>
+      <div className="ae-document-title">FICHA DE AVALIAÇÃO — PREENCHIMENTO MANUAL</div>
+      <div className="ae-client">
+        <div><small>Cliente</small><b>{appointment.client || "Não informado"}</b></div>
+        <div><small>Veículo / modelo</small><b>{appointment.vehicle || "Não informado"}</b></div>
+        <div><small>Placa</small><b>{appointment.plate || "____________"}</b></div>
+      </div>
+      <p className="ae-instruction">Marque ou escreva a observação encontrada ao lado de cada peça. Use o espaço em branco para orientar o orçamento ou a execução do serviço.</p>
+      <div className="ae-columns">
+        {columns.map((items, columnIndex) => <table className="ae-list" key={columnIndex}><thead><tr><th>Nº</th><th>Peça / componente avaliado</th><th>Anotação</th></tr></thead><tbody>{items.map((item, itemIndex) => <tr key={item}><td>{columnIndex * Math.ceil(ITEMS.length / 2) + itemIndex + 1}</td><td>{item}</td><td><i className="ae-write-line" /></td></tr>)}</tbody></table>)}
+      </div>
+      <footer className="ae-footer">Avaliador: <span></span> Data: <span></span></footer>
     </section>
   );
 }
