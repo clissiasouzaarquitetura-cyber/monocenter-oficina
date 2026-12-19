@@ -2251,6 +2251,42 @@ export default function App({ initialState, user, onLogout }: any) {
                 80,
               );
             }}
+            revertApprovedService={(a: Appt) => {
+              if (
+                !window.confirm(
+                  `Voltar o atendimento de ${a.client} para orçamento em aberto?\n\nUse esta opção somente se o serviço ainda não foi executado. O agendamento e a aprovação serão desfeitos, mas os itens e valores do orçamento serão preservados.`,
+                )
+              )
+                return;
+              const now = new Date().toISOString();
+              const relatedIds = new Set<number>([
+                a.id,
+                ...(a.sourceAppointmentId ? [a.sourceAppointmentId] : []),
+              ]);
+              appointments.forEach((item) => {
+                if (item.sourceAppointmentId === a.id) relatedIds.add(item.id);
+              });
+              const revert = (item: Appt): Appt => ({
+                ...item,
+                status: "avaliou",
+                serviceScheduled: false,
+                inProgress: false,
+                startedAt: undefined,
+                vehicleEnteredAt: undefined,
+                budget: item.budget
+                  ? { ...item.budget, processStatus: "Em andamento" }
+                  : item.budget,
+                lastEditedBy: user.displayName,
+                lastEditedAt: now,
+                _updatedAt: Date.now(),
+              });
+              setAppointments((list) =>
+                list.map((item) => relatedIds.has(item.id) ? revert(item) : item),
+              );
+              if (activeAppointment && relatedIds.has(activeAppointment.id))
+                setActiveAppointment(revert(activeAppointment));
+              alert("O atendimento voltou para orçamento em aberto. Os itens e valores foram mantidos.");
+            }}
             vehicleLeft={(a: Appt) => {
               if (
                 !confirm(
@@ -6112,6 +6148,7 @@ function Agenda({
   preview,
   printPreAttendance,
   printAttendanceEvaluation,
+  revertApprovedService,
   vehicleLeft,
   markNoShow,
   remove,
@@ -7572,6 +7609,19 @@ function Agenda({
                         Imprimir ficha de avaliação
                       </button>
                     )}
+                    {!isEmployeeAbsence(a) &&
+                      !a.inProgress &&
+                      a.budget &&
+                      (a.serviceScheduled ||
+                        a.status === "servico" ||
+                        a.budget.processStatus === "Finalizado") && (
+                        <button
+                          className="danger"
+                          onClick={() => revertApprovedService(a)}
+                        >
+                          Estornar aprovação / voltar para orçamento
+                        </button>
+                      )}
                     {!isEmployeeAbsence(a) &&
                       a.inProgress &&
                       a.budget?.processStatus !== "Finalizado" && (
