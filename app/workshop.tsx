@@ -503,6 +503,7 @@ type Appt = {
     | "alinhamento_3d"
     | "alinhamento_3d_gabaritagem"
     | "alinhamento_balanceamento"
+    | "alinhamento_balanceamento_suspensao"
     | "alinhamento_balanceamento_montagem"
     | "servicos";
   partsEvaluationSkipped?: boolean;
@@ -730,6 +731,7 @@ const appointmentServiceTypeLabel = (a: Appt) => {
     alinhamento_3d: "Alinhamento 3D",
     alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
     alinhamento_balanceamento: "Alinhamento e balanceamento",
+    alinhamento_balanceamento_suspensao: "Alinhamento, balanceamento e suspensão",
     alinhamento_balanceamento_montagem: "Alinhamento, balanceamento e montagem",
     servicos: "Serviços gerais",
   };
@@ -771,6 +773,7 @@ const workshopServiceLabel = (appointment: Appt) => {
     return "Alinhamento, balanceamento e montagem";
   if (
     appointment.appointmentServiceType === "alinhamento_balanceamento" ||
+    appointment.appointmentServiceType === "alinhamento_balanceamento_suspensao" ||
     appointment.appointmentServiceType === "alinhamento_3d"
   )
     return "Alinhamento e balanceamento";
@@ -855,6 +858,7 @@ function apptClass(a: Appt) {
     return "gabaritagem";
   if (
     a.appointmentServiceType === "alinhamento_balanceamento" ||
+    a.appointmentServiceType === "alinhamento_balanceamento_suspensao" ||
     a.appointmentServiceType === "alinhamento_3d" ||
     a.appointmentServiceType === "alinhamento_balanceamento_montagem"
   )
@@ -6419,6 +6423,7 @@ function Agenda({
         alinhamento_3d: "Alinhamento 3D",
         alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
         alinhamento_balanceamento: "Alinhamento e balanceamento",
+        alinhamento_balanceamento_suspensao: "Alinhamento, balanceamento e suspensão",
         alinhamento_balanceamento_montagem: "Alinhamento, balanceamento e montagem",
         servicos: "Orçamento: serviços",
       };
@@ -7961,6 +7966,7 @@ function AttendancePreviewModal({ appointment, roundStep, close, openEntryCheckl
       alinhamento_3d: "Alinhamento 3D",
       alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
       alinhamento_balanceamento: "Alinhamento e balanceamento",
+      alinhamento_balanceamento_suspensao: "Alinhamento, balanceamento e suspensão",
       alinhamento_balanceamento_montagem: "Alinhamento, balanceamento e montagem",
       servicos: "Orçamento: serviços",
     },
@@ -8551,6 +8557,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                       | "alinhamento_3d"
                       | "alinhamento_3d_gabaritagem"
                       | "alinhamento_balanceamento"
+                      | "alinhamento_balanceamento_suspensao"
                       | "alinhamento_balanceamento_montagem"
                       | "servicos",
                   })
@@ -8565,6 +8572,9 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                 </option>
                 <option value="alinhamento_balanceamento">
                   Alinhamento e balanceamento
+                </option>
+                <option value="alinhamento_balanceamento_suspensao">
+                  Alinhamento, balanceamento e suspensão
                 </option>
                 <option value="alinhamento_balanceamento_montagem">
                   Alinhamento, balanceamento e montagem
@@ -9324,6 +9334,7 @@ function PreAttendancePrintSheet({
     alinhamento_3d: "Alinhamento de direção 3D",
     alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
     alinhamento_balanceamento: "Alinhamento e balanceamento",
+    alinhamento_balanceamento_suspensao: "Alinhamento, balanceamento e suspensão",
     alinhamento_balanceamento_montagem:
       "Alinhamento, balanceamento e montagem",
     servicos: "Serviços gerais",
@@ -9351,6 +9362,7 @@ function PreAttendancePrintSheet({
       const isAlignment = [
         "alinhamento_3d",
         "alinhamento_balanceamento",
+        "alinhamento_balanceamento_suspensao",
         "alinhamento_balanceamento_montagem",
       ].includes(appointment.appointmentServiceType || "");
       return {
@@ -9368,6 +9380,7 @@ function PreAttendancePrintSheet({
       return { label: "ORÇAMENTO: SERVIÇOS", tone: "servicos" };
     if (
       appointment.appointmentServiceType === "alinhamento_balanceamento" ||
+      appointment.appointmentServiceType === "alinhamento_balanceamento_suspensao" ||
       appointment.appointmentServiceType === "alinhamento_3d" ||
       appointment.appointmentServiceType ===
         "alinhamento_balanceamento_montagem"
