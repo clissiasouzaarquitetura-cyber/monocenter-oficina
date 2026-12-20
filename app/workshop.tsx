@@ -506,6 +506,11 @@ type Appt = {
     | "alinhamento_balanceamento_suspensao"
     | "alinhamento_balanceamento_montagem"
     | "servicos";
+  // O orçamento pode permanecer registrado sem ocupar um horário na agenda.
+  hiddenFromAgenda?: boolean;
+  // Cópia criada só para um agendamento que foi estornado; não deve duplicar
+  // o orçamento de origem na listagem de orçamentos em aberto.
+  revertedScheduleCopy?: boolean;
   partsEvaluationSkipped?: boolean;
   reviewWithService?: boolean;
   status: "agendado" | "avaliou" | "servico" | "faltou";
@@ -2252,9 +2257,15 @@ export default function App({ initialState, user, onLogout }: any) {
               );
             }}
             revertApprovedService={(a: Appt) => {
+              const alreadyOpenBudget =
+                a.status === "avaliou" &&
+                !a.serviceScheduled &&
+                a.budget?.processStatus !== "Finalizado";
               if (
                 !window.confirm(
-                  `Voltar o atendimento de ${a.client} para orçamento em aberto?\n\nUse esta opção somente se o serviço ainda não foi executado. O agendamento e a aprovação serão desfeitos, mas os itens e valores do orçamento serão preservados.`,
+                  alreadyOpenBudget
+                    ? `Retirar ${a.client} da agenda e manter somente o orçamento em aberto?\n\nOs itens e valores permanecerão registrados em Orçamentos em aberto.`
+                    : `Voltar o atendimento de ${a.client} para orçamento em aberto?\n\nUse esta opção somente se o serviço ainda não foi executado. O agendamento e a aprovação serão desfeitos, mas os itens e valores do orçamento serão preservados.`,
                 )
               )
                 return;
@@ -2270,6 +2281,9 @@ export default function App({ initialState, user, onLogout }: any) {
                 ...item,
                 status: "avaliou",
                 serviceScheduled: false,
+                hiddenFromAgenda: true,
+                revertedScheduleCopy: !!item.sourceAppointmentId,
+                serviceAppointmentId: undefined,
                 inProgress: false,
                 startedAt: undefined,
                 vehicleEnteredAt: undefined,
@@ -2285,7 +2299,7 @@ export default function App({ initialState, user, onLogout }: any) {
               );
               if (activeAppointment && relatedIds.has(activeAppointment.id))
                 setActiveAppointment(revert(activeAppointment));
-              alert("O atendimento voltou para orçamento em aberto. Os itens e valores foram mantidos.");
+              alert("O cliente foi retirado da agenda. O orçamento em aberto e seus itens foram mantidos.");
             }}
             vehicleLeft={(a: Appt) => {
               if (
@@ -5389,6 +5403,10 @@ export default function App({ initialState, user, onLogout }: any) {
               const now = new Date().toISOString();
               const updated = {
                 ...a,
+                // Editar e salvar um orçamento que estava fora da agenda é a
+                // ação de reagendamento: ele volta a ocupar a nova data.
+                hiddenFromAgenda: false,
+                revertedScheduleCopy: false,
                 vehicleEnteredAt:
                   a.inProgress && !a.vehicleEnteredAt ? now : a.vehicleEnteredAt,
                 scheduledBy: a.scheduledBy || user.displayName,
@@ -6160,7 +6178,10 @@ function Agenda({
   // sejam enviados manualmente para a agenda.
   const allAppointments = data as Appt[];
   const calendarAppointments = allAppointments
-    .filter((appointment) => appointment.quoteChannel !== "whatsapp")
+    .filter(
+      (appointment) =>
+        appointment.quoteChannel !== "whatsapp" && !appointment.hiddenFromAgenda,
+    )
     .map((appointment) => {
       // Corrige também as agendas já existentes: se a ficha original do
       // orçamento Whats foi finalizada, a cópia agendada deve ser exibida
@@ -6366,6 +6387,7 @@ function Agenda({
       (a) =>
         a.type === "cliente" &&
         a.status === "avaliou" &&
+        !a.revertedScheduleCopy &&
         a.quoteFollowUpDecision !== "declined" &&
         !a.serviceAppointmentId &&
         a.budget?.processStatus !== "Finalizado",
@@ -7614,12 +7636,15 @@ function Agenda({
                       a.budget &&
                       (a.serviceScheduled ||
                         a.status === "servico" ||
+                        a.status === "avaliou" ||
                         a.budget.processStatus === "Finalizado") && (
                         <button
                           className="danger"
                           onClick={() => revertApprovedService(a)}
                         >
-                          Estornar aprovação / voltar para orçamento
+                          {a.status === "avaliou" && !a.serviceScheduled
+                            ? "Retirar da agenda — manter orçamento"
+                            : "Estornar aprovação / voltar para orçamento"}
                         </button>
                       )}
                     {!isEmployeeAbsence(a) &&
