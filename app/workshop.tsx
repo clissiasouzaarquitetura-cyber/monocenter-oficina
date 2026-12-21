@@ -5744,7 +5744,10 @@ export default function App({ initialState, user, onLogout }: any) {
           parts={parts}
           selectedServices={selectedServices}
           serviceQty={serviceQty}
+          servicePrices={servicePrices}
+          serviceCourtesy={serviceCourtesy}
           manualServices={manualServices}
+          roundStep={roundStep}
         />
         <InvoicePreparationPrintSheet
           appointment={activeAppointment}
@@ -9142,7 +9145,10 @@ function ManualQuotePrintSheet({
   parts,
   selectedServices,
   serviceQty,
+  servicePrices,
+  serviceCourtesy,
   manualServices,
+  roundStep,
 }: any) {
   const quoteParts = (parts ?? []).filter(
       (part: any) => String(part.item ?? "").trim() && Number(part.qty) > 0,
@@ -9152,12 +9158,16 @@ function ManualQuotePrintSheet({
       ...(selectedServices ?? []).map((index: number) => ({
         name: SERVICES[index]?.[0] ?? "Serviço",
         qty: serviceQty?.[index] ?? 0,
+        unitValue: servicePrice(index, servicePrices, serviceCourtesy),
+        complimentary: serviceIsComplimentary(index, serviceCourtesy),
       })),
       ...(manualServices ?? [])
         .filter((service: any) => service.name?.trim())
         .map((service: any) => ({
           name: service.name,
           qty: Number(service.qty) || 0,
+          unitValue: Number(service.value) || 0,
+          complimentary: false,
         })),
     ];
   return (
@@ -9213,7 +9223,7 @@ function ManualQuotePrintSheet({
         <thead><tr><th>Qtd.</th><th>Peça / marca</th><th>Fornecedor</th><th>Código</th><th>Custo cotado</th><th>Venda</th></tr></thead>
         <tbody>
           {quoteParts.length ? quoteParts.map((part: any, index: number) => (
-            <tr key={`${part.item}-${index}`}><td>{quantityValue(Number(part.qty) || 0)}</td><td><b>{part.item}</b>{part.brand && <small>{part.brand}</small>}</td><td>{part.supplier}</td><td>{part.code}</td><td></td><td></td></tr>
+            <tr key={`${part.item}-${index}`}><td>{quantityValue(Number(part.qty) || 0)}</td><td><b>{part.item}</b>{part.brand && <small>{part.brand}</small>}</td><td>{part.supplier}</td><td>{part.code}</td><td>{Number(part.cost) > 0 ? brl(Number(part.cost)) : ""}</td><td>{saleOf(part, roundStep) > 0 ? brl(saleOf(part, roundStep)) : ""}</td></tr>
           )) : <tr><td colSpan={6} className="manual-quote-empty">Nenhuma peça selecionada para orçamento.</td></tr>}
         </tbody>
       </table>
@@ -9222,7 +9232,7 @@ function ManualQuotePrintSheet({
         <thead><tr><th>Qtd.</th><th>Serviço / mão de obra</th><th>Valor unit.</th><th>Total</th><th>Observação</th></tr></thead>
         <tbody>
           {labor.length ? labor.map((service: any, index: number) => (
-            <tr key={`${service.name}-${index}`}><td>{quantityValue(Number(service.qty) || 0)}</td><td><b>{service.name}</b></td><td></td><td></td><td></td></tr>
+            <tr key={`${service.name}-${index}`}><td>{quantityValue(Number(service.qty) || 0)}</td><td><b>{service.name}</b></td><td>{service.complimentary ? "Cortesia" : service.unitValue > 0 ? brl(service.unitValue) : ""}</td><td>{service.complimentary ? "Cortesia" : service.unitValue > 0 ? brl((Number(service.qty) || 0) * service.unitValue) : ""}</td><td></td></tr>
           )) : <tr><td colSpan={5} className="manual-quote-empty">Nenhum serviço ou mão de obra selecionado.</td></tr>}
         </tbody>
       </table>
