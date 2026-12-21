@@ -9329,7 +9329,7 @@ function InvoicePreparationPrintSheet({
         <thead><tr><th style={{ width: "8%" }}>Qtd.</th><th style={{ width: "34%" }}>Produto / marca</th><th style={{ width: "18%" }}>Código do produto</th><th style={{ width: "20%" }}>Fornecedor</th><th style={{ width: "20%" }}>Valor unitário de venda</th></tr></thead>
         <tbody>
           {productRows.length ? productRows.map((part: any, index: number) => (
-            <tr key={`${part.item}-${index}`}><td>{quantityValue(Number(part.qty) || 0)}</td><td><b>{part.item}</b>{part.brand && <small>{part.brand}</small>}</td><td className="invoice-note-blank"></td><td className="invoice-note-blank"></td><td>{brl(saleOf(part, roundStep))}</td></tr>
+            <tr key={`${part.item}-${index}`}><td>{quantityValue(Number(part.qty) || 0)}</td><td><b>{part.item}</b>{part.brand && <small>{part.brand}</small>}</td><td className={part.code ? "" : "invoice-note-blank"}>{part.code || ""}</td><td className="invoice-note-blank"></td><td>{brl(saleOf(part, roundStep))}</td></tr>
           )) : <tr><td colSpan={5} className="invoice-note-empty">Nenhum produto ou peça selecionado no orçamento.</td></tr>}
         </tbody>
       </table>
@@ -9342,7 +9342,7 @@ function InvoicePreparationPrintSheet({
           )) : <tr><td colSpan={4} className="invoice-note-empty">Nenhum serviço ou mão de obra selecionado.</td></tr>}
         </tbody>
       </table>
-      <div className="invoice-note-warning"><b>Preenchimento manual:</b> informe nesta folha os códigos dos produtos e os fornecedores que serão utilizados na nota. Esses campos ficam em branco propositalmente e não alteram o orçamento do cliente.</div>
+      <div className="invoice-note-warning"><b>Preenchimento manual:</b> os códigos já cadastrados no orçamento aparecem nesta folha. Informe o fornecedor e, se necessário, os códigos ainda não preenchidos; isso não altera o orçamento do cliente.</div>
       <footer className="invoice-note-footer"><span>Conferido por</span><span>Observação / referência da nota</span></footer>
     </section>
   );
