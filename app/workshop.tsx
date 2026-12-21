@@ -12743,6 +12743,10 @@ function Reports({
         : "registros",
     ),
     [weekDate, setWeekDate] = useState(iso(new Date())),
+    [summaryPeriod, setSummaryPeriod] = useState<"week" | "month" | "day" | "custom">("week"),
+    [summaryMonth, setSummaryMonth] = useState(iso(new Date()).slice(0, 7)),
+    [summaryFrom, setSummaryFrom] = useState(""),
+    [summaryTo, setSummaryTo] = useState(iso(new Date())),
     [reminderDayDrafts, setReminderDayDrafts] = useState<
       Record<number, number>
     >({}),
@@ -12824,10 +12828,40 @@ function Reports({
   monday.setDate(chosen.getDate() - (day === 0 ? 6 : day - 1));
   const saturday = new Date(monday);
   saturday.setDate(monday.getDate() + 5);
+  const summaryRange = (() => {
+    if (summaryPeriod === "day") return { start: weekDate, end: weekDate };
+    if (summaryPeriod === "month") {
+      const start = `${summaryMonth}-01`;
+      const last = new Date(`${summaryMonth}-01T12:00:00`);
+      last.setMonth(last.getMonth() + 1, 0);
+      return { start, end: iso(last) };
+    }
+    if (summaryPeriod === "custom") {
+      const start = summaryFrom || weekDate;
+      const end = summaryTo || start;
+      return start <= end ? { start, end } : { start: end, end: start };
+    }
+    return { start: iso(monday), end: iso(saturday) };
+  })();
+  const summaryStart = new Date(`${summaryRange.start}T12:00:00`),
+    summaryEnd = new Date(`${summaryRange.end}T12:00:00`),
+    summaryPeriodLabel = summaryPeriod === "month"
+      ? summaryStart.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+      : summaryPeriod === "day"
+        ? summaryStart.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })
+        : `${summaryStart.toLocaleDateString("pt-BR")} a ${summaryEnd.toLocaleDateString("pt-BR")}`;
   const weeklyRows = (data as Appt[]).filter(
-    (a) =>
-      !isEmployeeAbsence(a) && a.date >= iso(monday) && a.date <= iso(saturday),
+    (a) => !isEmployeeAbsence(a) && a.date >= summaryRange.start && a.date <= summaryRange.end,
   );
+  const isAlignmentAndBalanceAttendance = (appointment: Appt) => {
+    const appointmentType = String(appointment.appointmentServiceType ?? "");
+    if (["alinhamento_balanceamento", "alinhamento_balanceamento_montagem", "alinhamento_balanceamento_suspensao"].includes(appointmentType)) return true;
+    const services = appointment.budget?.selectedServices ?? [];
+    const hasAlignment = services.some((index: number) => [0, 1, 2].includes(index));
+    const hasBalance = services.some((index: number) => [3, 4, 5].includes(index));
+    const serviceNames = (appointment.budget?.manualServices ?? []).map((service: any) => String(service?.name ?? "")).join(" ").toLocaleLowerCase("pt-BR");
+    return (hasAlignment || /alinhamento/.test(serviceNames)) && (hasBalance || /balanceamento/.test(serviceNames));
+  };
   const weeklyMetrics = [
     ["Agendamentos", weeklyRows.length],
     ["Avaliações realizadas", weeklyRows.filter((a) => a.evaluation).length],
@@ -12872,9 +12906,9 @@ function Reports({
     completed: weeklyRows.filter((a) => a.budget?.processStatus === "Finalizado").length,
     missed: weeklyRows.filter((a) => a.status === "faltou").length,
   };
-  const weeklyDayBars = Array.from({ length: 6 }, (_, index) => {
-    const date = new Date(monday);
-    date.setDate(monday.getDate() + index);
+  const weeklyDayBars = Array.from({ length: Math.max(1, Math.round((summaryEnd.getTime() - summaryStart.getTime()) / 86400000) + 1) }, (_, index) => {
+    const date = new Date(summaryStart);
+    date.setDate(summaryStart.getDate() + index);
     const dateIso = iso(date);
     return {
       label: date.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
@@ -13210,20 +13244,32 @@ function Reports({
           <div className="management-report-panel weekly-report-panel">
             <div className="management-report-head">
               <span>
-                <h2>Resumo semanal</h2>
-                <p>
-                  {monday.toLocaleDateString("pt-BR")} a{" "}
-                  {saturday.toLocaleDateString("pt-BR")}
-                </p>
+                <h2>Resumo da agenda</h2>
+                <p>{summaryPeriodLabel}</p>
               </span>
               <label>
-                Escolher uma data da semana
+                Período do resumo
+                <select value={summaryPeriod} onChange={(e) => setSummaryPeriod(e.target.value as "week" | "month" | "day" | "custom")}>
+                  <option value="week">Semana</option>
+                  <option value="month">Mês</option>
+                  <option value="day">Dia</option>
+                  <option value="custom">Data inicial e final</option>
+                </select>
+              </label>
+              {summaryPeriod === "month" ? <label>
+                Escolher o mês
+                <input type="month" value={summaryMonth} onChange={(e) => setSummaryMonth(e.target.value)} />
+              </label> : summaryPeriod === "custom" ? <>
+                <label>Data inicial<input type="date" value={summaryFrom} onChange={(e) => setSummaryFrom(e.target.value)} /></label>
+                <label>Data final<input type="date" value={summaryTo} onChange={(e) => setSummaryTo(e.target.value)} /></label>
+              </> : <label>
+                {summaryPeriod === "day" ? "Escolher o dia" : "Escolher uma data da semana"}
                 <input
                   type="date"
                   value={weekDate}
                   onChange={(e) => setWeekDate(e.target.value)}
                 />
-              </label>
+              </label>}
               <button
                 onClick={() => {
                   printWithTemporaryPage("print-weekly", "size:A4 landscape;margin:10mm", 50);
@@ -13233,7 +13279,7 @@ function Reports({
               </button>
             </div>
             <style>{`
-              .weekly-report-panel{max-width:1120px}.weekly-dashboard{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:16px}.weekly-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.weekly-kpi{min-height:94px;padding:14px;border:1px solid #d8e0e8;border-radius:11px;background:#fff;box-shadow:0 4px 12px #0f172a0a}.weekly-kpi b{display:block;font-size:28px;line-height:1;color:#111d2b}.weekly-kpi span{display:block;margin-top:8px;color:#536477;font-size:12px;font-weight:800;line-height:1.2}.weekly-kpi.approved{border-top:5px solid #168b4b}.weekly-kpi.open{border-top:5px solid #d39c00}.weekly-kpi.completed{border-top:5px solid #1d78a8}.weekly-kpi.missed{border-top:5px solid #d71920}.weekly-chart,.weekly-followup{padding:16px;border:1px solid #d8e0e8;border-radius:11px;background:#fff}.weekly-chart h3,.weekly-followup h3{margin:0 0 12px;color:#111d2b;font-size:15px}.weekly-bars{display:grid;grid-template-columns:repeat(6,1fr);align-items:end;gap:10px;height:172px;padding-top:10px;border-bottom:1px solid #cad4df}.weekly-bar{display:grid;grid-template-rows:20px 1fr auto;align-items:end;min-width:0;height:100%;text-align:center}.weekly-bar b{font-size:13px}.weekly-bar i{display:block;width:100%;min-height:6px;border-radius:7px 7px 0 0;background:#1d78a8}.weekly-bar i.done{background:#168b4b}.weekly-bar span{padding-top:7px;color:#5d6b7b;font-size:11px;font-weight:900;text-transform:capitalize}.weekly-followup{display:grid;align-content:start;gap:10px}.weekly-followup>div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e1e7ee;font-size:13px}.weekly-followup>div:last-child{border:0}.weekly-followup span{color:#536477;font-weight:800}.weekly-followup b{color:#111d2b}.weekly-note{margin:14px 0 0;padding:11px 14px;border-radius:9px;background:#f3f6f9;color:#526274;font-size:12px;font-weight:700}.weekly-note b{color:#111d2b}@media(max-width:850px){.weekly-dashboard{grid-template-columns:1fr}.weekly-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{body.print-weekly .app>aside,body.print-weekly main>header,body.print-weekly .management-report-tabs,body.print-weekly .weekly-report-panel .management-report-head label,body.print-weekly .weekly-report-panel .management-report-head button{display:none!important}body.print-weekly .reports-page{padding:0!important;background:#fff!important}body.print-weekly .report-screen>*:not(.weekly-report-panel):not(style){display:none!important}body.print-weekly .weekly-report-panel{max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}body.print-weekly .weekly-dashboard{grid-template-columns:1.15fr .85fr!important;gap:10px!important}.weekly-kpi{min-height:68px!important;padding:9px!important}.weekly-kpi b{font-size:21px!important}.weekly-kpi span{margin-top:5px!important;font-size:9px!important}.weekly-chart,.weekly-followup{padding:10px!important}.weekly-bars{height:110px!important}.weekly-note{margin-top:10px!important;font-size:9px!important}@page{size:A4 landscape;margin:10mm}}
+              .weekly-report-panel{max-width:1120px}.weekly-dashboard{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:16px}.weekly-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.weekly-kpi{min-height:94px;padding:14px;border:1px solid #d8e0e8;border-radius:11px;background:#fff;box-shadow:0 4px 12px #0f172a0a}.weekly-kpi b{display:block;font-size:28px;line-height:1;color:#111d2b}.weekly-kpi span{display:block;margin-top:8px;color:#536477;font-size:12px;font-weight:800;line-height:1.2}.weekly-kpi.approved{border-top:5px solid #168b4b}.weekly-kpi.open{border-top:5px solid #d39c00}.weekly-kpi.completed{border-top:5px solid #1d78a8}.weekly-kpi.missed{border-top:5px solid #d71920}.weekly-kpi.alignment{border-top:5px solid #0f7f83}.weekly-chart,.weekly-followup{padding:16px;border:1px solid #d8e0e8;border-radius:11px;background:#fff}.weekly-chart h3,.weekly-followup h3{margin:0 0 12px;color:#111d2b;font-size:15px}.weekly-chart-scroll{overflow-x:auto}.weekly-bars{display:grid;grid-template-columns:repeat(var(--days),minmax(42px,1fr));align-items:end;gap:10px;min-width:540px;height:172px;padding-top:10px;border-bottom:1px solid #cad4df}.weekly-bar{display:grid;grid-template-rows:20px 1fr auto;align-items:end;min-width:0;height:100%;text-align:center}.weekly-bar b{font-size:13px}.weekly-bar i{display:block;width:100%;min-height:6px;border-radius:7px 7px 0 0;background:#1d78a8}.weekly-bar i.done{background:#168b4b}.weekly-bar span{padding-top:7px;color:#5d6b7b;font-size:11px;font-weight:900;text-transform:capitalize}.weekly-followup{display:grid;align-content:start;gap:10px}.weekly-followup>div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e1e7ee;font-size:13px}.weekly-followup>div:last-child{border:0}.weekly-followup span{color:#536477;font-weight:800}.weekly-followup b{color:#111d2b}.weekly-note{margin:14px 0 0;padding:11px 14px;border-radius:9px;background:#f3f6f9;color:#526274;font-size:12px;font-weight:700}.weekly-note b{color:#111d2b}@media(max-width:850px){.weekly-dashboard{grid-template-columns:1fr}.weekly-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{body.print-weekly .app>aside,body.print-weekly main>header,body.print-weekly .management-report-tabs,body.print-weekly .weekly-report-panel .management-report-head label,body.print-weekly .weekly-report-panel .management-report-head button{display:none!important}body.print-weekly .reports-page{padding:0!important;background:#fff!important}body.print-weekly .report-screen>*:not(.weekly-report-panel):not(style){display:none!important}body.print-weekly .weekly-report-panel{max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}.weekly-dashboard{grid-template-columns:1.15fr .85fr!important;gap:10px!important}.weekly-kpi{min-height:68px!important;padding:9px!important}.weekly-kpi b{font-size:21px!important}.weekly-kpi span{margin-top:5px!important;font-size:9px!important}.weekly-chart,.weekly-followup{padding:10px!important}.weekly-bars{height:110px!important}.weekly-note{margin-top:10px!important;font-size:9px!important}@page{size:A4 landscape;margin:10mm}}
             `}</style>
             <div className="weekly-dashboard">
               <section className="weekly-kpis" aria-label="Indicadores da semana">
@@ -13245,12 +13291,13 @@ function Reports({
                 <div className="weekly-kpi completed"><b>{weeklyDashboard.completed}</b><span>Serviços concluídos</span></div>
                 <div className="weekly-kpi missed"><b>{weeklyDashboard.missed}</b><span>Faltas</span></div>
                 <div className="weekly-kpi"><b>{weeklyRows.filter((a) => a.type === "retorno" || a.type === "garantia" || a.type === "revisao").length}</b><span>Retornos, garantias e revisões</span></div>
+                <div className="weekly-kpi alignment"><b>{weeklyRows.filter(isAlignmentAndBalanceAttendance).length}</b><span>Alinhamento e balanceamento</span></div>
               </section>
               <section className="weekly-chart">
                 <h3>Atendimentos por dia</h3>
-                <div className="weekly-bars">
+                <div className="weekly-chart-scroll"><div className="weekly-bars" style={{"--days": weeklyDayBars.length} as CSSProperties}>
                   {weeklyDayBars.map((item) => <div className="weekly-bar" key={item.day}><b>{item.total}</b><i className={item.completed ? "done" : ""} style={{height:`${Math.max(6, Math.round((item.total / weeklyMaxDayTotal) * 100))}%`}}/><span>{item.label} {item.day}</span></div>)}
-                </div>
+                </div></div>
               </section>
               <section className="weekly-followup">
                 <h3>Pontos de acompanhamento</h3>
@@ -13259,9 +13306,10 @@ function Reports({
                 <div><span>Retornos</span><b>{weeklyRows.filter((a) => a.type === "retorno").length}</b></div>
                 <div><span>Garantias</span><b>{weeklyRows.filter((a) => a.type === "garantia").length}</b></div>
                 <div><span>Revisões de 30 dias</span><b>{weeklyRows.filter((a) => a.type === "revisao").length}</b></div>
+                <div><span>Alinhamento e balanceamento</span><b>{weeklyRows.filter(isAlignmentAndBalanceAttendance).length}</b></div>
               </section>
             </div>
-            <p className="weekly-note"><b>Resumo visual:</b> a relação detalhada continua em <b>Registros</b>; este painel foi feito para acompanhar a semana e imprimir em uma única folha.</p>
+            <p className="weekly-note"><b>Resumo visual:</b> escolha semana, mês, dia ou informe uma data inicial e final. A relação detalhada continua em <b>Registros</b>.</p>
           </div>
         )}
         {reportMode === "amanha" && (
