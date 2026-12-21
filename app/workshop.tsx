@@ -73,11 +73,11 @@ const ITEMS = [
   "Coifa",
   "Semi-eixo",
   "Pneu",
-  "Pastilha de Freio",
+  "Jogo Pastilha de Freio Dianteira",
   "Disco de freio",
   "Cilindro de Freio (Tras. Esq./Dir.) Mestre",
-  "Sapata de freio Traseira",
-  "Pastilha de freio Traseira",
+  "Jogo Sapata de Freio",
+  "Jogo Pastilha de Freio Traseira",
   "Válvula de Pneus (Bico)",
 ];
 const FRONT = [
