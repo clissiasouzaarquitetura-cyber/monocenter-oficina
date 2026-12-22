@@ -1269,13 +1269,46 @@ export default function App({ initialState, user, onLogout }: any) {
             s = d.state;
           if (!alive || !s || Date.now() < syncBlockedUntil.current) return;
           let changed = false;
+          // A leitura periódica pode retornar uma cópia anterior do servidor
+          // enquanto um novo agendamento ainda está sendo salvo. Nunca deixe
+          // essa cópia antiga apagar um card criado nesta tela.
+          const appointmentTimestamp = (appointment: Appt) => {
+            const direct = Number(appointment?._updatedAt);
+            if (Number.isFinite(direct) && direct > 0) return direct;
+            const edited = Date.parse(String(appointment?.lastEditedAt ?? ""));
+            if (Number.isFinite(edited)) return edited;
+            const created = Date.parse(String(appointment?.createdAt ?? ""));
+            return Number.isFinite(created) ? created : 0;
+          };
+          const mergeAppointments = (local: Appt[], remote: Appt[] | undefined) => {
+            if (!Array.isArray(remote)) return local;
+            const remoteById = new Map(remote.map((appointment) => [appointment.id, appointment]));
+            const localIds = new Set(local.map((appointment) => appointment.id));
+            const merged = local.map((appointment) => {
+              const serverAppointment = remoteById.get(appointment.id);
+              if (!serverAppointment) return appointment;
+              return appointmentTimestamp(serverAppointment) > appointmentTimestamp(appointment)
+                ? serverAppointment
+                : appointment;
+            });
+            remote.forEach((appointment) => {
+              if (!localIds.has(appointment.id) && !deletedAppointmentIds.includes(appointment.id)) {
+                merged.push(appointment);
+              }
+            });
+            return merged;
+          };
           const apply = (setter: any, current: any, next: any) => {
             if (next !== undefined && !same(current, next)) {
               changed = true;
               setter(next);
             }
           };
-          apply(setAppointments, appointments, s.appointments);
+          apply(
+            setAppointments,
+            appointments,
+            mergeAppointments(appointments, s.appointments),
+          );
           apply(setGeometryDrafts, geometryDrafts, s.geometryDrafts);
           apply(
             setDeletedAppointmentIds,
