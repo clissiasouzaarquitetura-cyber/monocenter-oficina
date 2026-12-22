@@ -2230,6 +2230,15 @@ export default function App({ initialState, user, onLogout }: any) {
             edit={(a: Appt) => setModal(a)}
             preview={(a: Appt) => setAttendancePreview(a)}
             printPreAttendance={(a: Appt) => {
+              // A impressão não pode disputar com a sincronização automática,
+              // principalmente logo depois de aprovar e agendar um orçamento.
+              // Nesse intervalo o servidor ainda pode conter a versão anterior
+              // da agenda; bloquear a leitura evita que o card recém-criado
+              // desapareça ao voltar da janela de impressão.
+              syncBlockedUntil.current = Math.max(
+                syncBlockedUntil.current,
+                Date.now() + 10000,
+              );
               const hasApprovedBudget =
                 (a.budget?.parts?.length ?? 0) > 0 ||
                 (a.budget?.selectedServices?.length ?? 0) > 0 ||
@@ -2240,7 +2249,20 @@ export default function App({ initialState, user, onLogout }: any) {
                     "Deseja mostrar os valores do orçamento aprovado nesta impressão?\n\nOK: imprimir com valores.\nCancelar: imprimir somente os itens e quantidades.",
                   ),
               );
-              setPreAttendancePrint(a);
+              setPreAttendancePrint({
+                ...a,
+                budget: a.budget
+                  ? {
+                      ...a.budget,
+                      parts: [...(a.budget.parts ?? [])],
+                      selectedServices: [...(a.budget.selectedServices ?? [])],
+                      serviceQty: { ...(a.budget.serviceQty ?? {}) },
+                      servicePrices: { ...(a.budget.servicePrices ?? {}) },
+                      serviceCourtesy: { ...(a.budget.serviceCourtesy ?? {}) },
+                      manualServices: [...(a.budget.manualServices ?? [])],
+                    }
+                  : undefined,
+              });
               // Aguarda a ficha receber os dados do cliente antes de abrir a impressão.
               window.setTimeout(
                 () => printWithTemporaryPage("print-pre-attendance", "size:A4 portrait;margin:0"),
@@ -6181,10 +6203,21 @@ function Agenda({
   // sejam enviados manualmente para a agenda.
   const allAppointments = data as Appt[];
   const calendarAppointments = allAppointments
-    .filter(
-      (appointment) =>
-        appointment.quoteChannel !== "whatsapp" && !appointment.hiddenFromAgenda,
-    )
+    .filter((appointment) => {
+      if (appointment.hiddenFromAgenda) return false;
+      if (appointment.quoteChannel !== "whatsapp") return true;
+      // Orçamentos Whats normalmente ficam fora da agenda. Caso a cópia
+      // agendada ainda não tenha sido recuperada após uma sincronização, porém,
+      // o próprio orçamento aprovado é mantido como segurança para o cliente
+      // nunca sumir do calendário.
+      if (!appointment.serviceScheduled) return false;
+      return !allAppointments.some(
+        (candidate) =>
+          candidate.sourceAppointmentId === appointment.id &&
+          candidate.quoteChannel !== "whatsapp" &&
+          !candidate.hiddenFromAgenda,
+      );
+    })
     .map((appointment) => {
       // Corrige também as agendas já existentes: se a ficha original do
       // orçamento Whats foi finalizada, a cópia agendada deve ser exibida
