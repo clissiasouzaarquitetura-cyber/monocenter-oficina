@@ -319,6 +319,56 @@ const appointmentTypeFromBudget = (
   if (hasAlignment) return "alinhamento_3d";
   return "servicos";
 };
+// A aprovação direta usa os mesmos códigos e valores do orçamento comum.
+const DIRECT_APPROVAL_GROUPS = {
+  alignment: { label: "Alinhamento de direção", indexes: [0, 1, 2], qty: 1 },
+  balancing: { label: "Balanceamento de rodas", indexes: [3, 4, 5], qty: 4 },
+  mounting: { label: "Montagem de pneus", indexes: [6, 7, 8], qty: 4 },
+} as const;
+type DirectApprovalGroup = keyof typeof DIRECT_APPROVAL_GROUPS;
+type DirectApprovalItem = { index: number; qty: string; price: string };
+const directApprovalGroups = (type?: Appt["appointmentServiceType"]): DirectApprovalGroup[] => {
+  if (type === "alinhamento_3d") return ["alignment"];
+  if (type === "alinhamento_balanceamento") return ["alignment", "balancing"];
+  if (type === "alinhamento_balanceamento_montagem") return ["alignment", "balancing", "mounting"];
+  return [];
+};
+const directApprovalBudget = (
+  groups: DirectApprovalGroup[],
+  items: Partial<Record<DirectApprovalGroup, DirectApprovalItem>>,
+): BudgetState | null => {
+  if (!groups.length) return null;
+  const selectedServices: number[] = [];
+  const serviceQty: Record<number, number> = {}, servicePrices: Record<number, number> = {};
+  for (const group of groups) {
+    const item = items[group];
+    if (!item || !(DIRECT_APPROVAL_GROUPS[group].indexes as readonly number[]).includes(item.index)
+      || !item.qty.trim() || !item.price.trim() || !Number.isInteger(Number(item.qty))
+      || Number(item.qty) <= 0 || !Number.isFinite(Number(item.price)) || Number(item.price) < 0) return null;
+    selectedServices.push(item.index);
+    serviceQty[item.index] = Number(item.qty);
+    servicePrices[item.index] = Number(item.price);
+  }
+  return {
+    parts: [], selectedServices, serviceQty, servicePrices, serviceCourtesy: {}, manualServices: [],
+    proposalPaymentOptions: { pix: true, card: true, card10: false },
+    patioNotes: "", exclusions: {}, processStatus: "Em andamento",
+  };
+};
+const withDirectApprovedServices = (text: string, appointment: Appt) => {
+  if (!appointment.approvedFromSchedule || appointment.status !== "servico" || !appointment.budget
+      || text.includes("*Serviços aprovados:*")) return text;
+  const budget = appointment.budget;
+  const items = (budget.selectedServices || []).filter(index => SERVICES[index]).map(index =>
+    `• ${budget.serviceQty[index] || 1}x ${SERVICES[index][0]}`);
+  const dateLabel = appointment.date.split("-").reverse().join("/");
+  const schedule = [
+    dateLabel && !text.includes(dateLabel) ? `📅 Dia: *${dateLabel}*` : "",
+    appointment.time && !text.includes(appointment.time) ? `🕒 Horário: *${appointment.time}*` : "",
+  ].filter(Boolean);
+  const base = [text.trim(), schedule.join("\n")].filter(Boolean).join("\n\n");
+  return items.length ? `${base}\n\n*Serviços aprovados:*\n${items.join("\n")}` : base;
+};
 const encodeBudgetTransfer = (value: unknown) => {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   let binary = "";
@@ -512,6 +562,7 @@ type Appt = {
   // o orçamento de origem na listagem de orçamentos em aberto.
   revertedScheduleCopy?: boolean;
   partsEvaluationSkipped?: boolean;
+  approvedFromSchedule?: boolean;
   reviewWithService?: boolean;
   status: "agendado" | "avaliou" | "servico" | "faltou";
   tech?: string;
@@ -883,6 +934,8 @@ const agendaStatusLabel = (a: Appt) => {
   if (a.type === "garantia") return "GARANTIA";
   if (a.type === "revisao" && !a.review)
     return a.reviewWithService ? "REVISÃO + SERVIÇO" : "REVISÃO 30 DIAS";
+  if (a.approvedFromSchedule && a.status === "servico" && a.serviceScheduled && !a.inProgress)
+    return "SERVIÇO APROVADO · " + appointmentServiceTypeLabel(a).toLocaleUpperCase("pt-BR");
   if (a.serviceScheduled && !a.inProgress)
     return `${appointmentServiceTypeLabel(a).toLocaleUpperCase("pt-BR")} · AGENDADO`;
   if (a.serviceScheduled && a.status === "agendado") return "SERVIÇO AGENDADO";
@@ -5441,7 +5494,10 @@ export default function App({ initialState, user, onLogout }: any) {
               setModal(false);
             }}
             save={(a: Appt) => {
-              const isNewAppointment = !appointments.some((x) => x.id === a.id);
+              const previousAppointment = appointments.find((x) => x.id === a.id);
+              const isNewAppointment = !previousAppointment;
+              const isDirectApproval = !!a.approvedFromSchedule && a.status === "servico" &&
+                (!previousAppointment?.approvedFromSchedule || previousAppointment.status !== "servico");
               const now = new Date().toISOString();
               syncBlockedUntil.current = Date.now() + 4000;
               const updated = {
@@ -5450,6 +5506,9 @@ export default function App({ initialState, user, onLogout }: any) {
                 // ação de reagendamento: ele volta a ocupar a nova data.
                 hiddenFromAgenda: false,
                 revertedScheduleCopy: false,
+                ...(a.approvedFromSchedule && a.status === "servico" && a.serviceScheduled ? {
+                  serviceScheduledFor: a.date, serviceScheduledTime: a.time,
+                } : {}),
                 vehicleEnteredAt:
                   a.inProgress && !a.vehicleEnteredAt ? now : a.vehicleEnteredAt,
                 scheduledBy: a.scheduledBy || user.displayName,
@@ -5463,7 +5522,11 @@ export default function App({ initialState, user, onLogout }: any) {
               );
               setAppointments((current) => current.some((x) => x.id === a.id) ? current.map((x) => x.id === a.id ? updated : x) : [...current, updated]);
               setModal(false);
-              if (isNewAppointment && updated.type !== "bloqueio") {
+              if (isDirectApproval) {
+                pendingSave.current = true;
+                setDatabaseSaveStatus("pending");
+              }
+              if ((isNewAppointment || isDirectApproval) && updated.type !== "bloqueio") {
                 const confirmationText = String(templates.agendamento || defaultTemplates.agendamento || "")
                   .replaceAll("{cliente}", updated.client || "cliente")
                   .replaceAll("{data}", fmt(updated.date))
@@ -5475,7 +5538,7 @@ export default function App({ initialState, user, onLogout }: any) {
                 setMessageAppointmentId(updated.id);
                 setMessagePhone(updated.phone || "");
                 setMessage(
-                  withMonocenterLocation(withServiceTime(confirmationText, updated)),
+                  withMonocenterLocation(withServiceTime(withDirectApprovedServices(confirmationText, updated), updated)),
                 );
               }
             }}
@@ -5649,6 +5712,8 @@ export default function App({ initialState, user, onLogout }: any) {
         {message && (
           <Message
             text={message}
+            approvalConfirmation={message.includes("*Serviços aprovados:*")}
+            saveStatus={message.includes("*Serviços aprovados:*") ? databaseSaveStatus : "saved"}
             phone={messagePhone}
             appointment={appointments.find((item) => item.id === (messageAppointmentId ?? confirmationMessageFor)) ?? null}
             close={() => {
@@ -6510,6 +6575,8 @@ function Agenda({
       if (appointment.type === "revisao") return "Revisão 30 dias";
       if (appointment.type === "retorno") return "Retorno";
       if (appointment.type === "garantia") return "Garantia";
+      if (appointment.approvedFromSchedule && appointment.status === "servico" && appointment.serviceScheduled && !appointment.inProgress)
+        return "Serviço aprovado · " + appointmentServiceTypeLabel(appointment);
       if (appointment.serviceScheduled) return appointmentServiceTypeLabel(appointment);
       if (appointment.status === "avaliou") return "Orçamento";
       if (appointment.status === "servico") return appointmentServiceTypeLabel(appointment);
@@ -7633,12 +7700,12 @@ function Agenda({
                           message(
                             withMonocenterLocation(
                               withServiceTime(
-                                String(confirmationTemplate || "")
+                                withDirectApprovedServices(String(confirmationTemplate || "")
                                   .replaceAll("{cliente}", a.client || "cliente")
                                   .replaceAll("{data}", fmt(a.date))
                                   .replaceAll("{hora}", a.time || "horário combinado")
                                   .replaceAll("{veiculo}", a.vehicle || "veículo")
-                                  .replaceAll("{placa}", a.plate || "sem placa"),
+                                  .replaceAll("{placa}", a.plate || "sem placa"), a),
                                 a,
                               ),
                             ),
@@ -8556,6 +8623,24 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
         createdAt: new Date().toISOString(),
       } as Appt),
   );
+  const [directApproval, setDirectApproval] = useState(false);
+  const [directItems, setDirectItems] = useState<Partial<Record<DirectApprovalGroup, DirectApprovalItem>>>({});
+  const directGroups = directApprovalGroups(f.appointmentServiceType);
+  const canApproveDirectly = f.type === "cliente" && directGroups.length > 0 &&
+    !initial?.budget && (!initial || initial.status === "agendado");
+  const directBudget = canApproveDirectly && directApproval ? directApprovalBudget(directGroups, directItems) : null;
+  const directTotal = directBudget ? directBudget.selectedServices.reduce((sum, index) =>
+    sum + directBudget.serviceQty[index] * (directBudget.servicePrices?.[index] ?? 0), 0) : 0;
+  const changeDirectItem = (group: DirectApprovalGroup, index: number) => {
+    setDirectItems(current => {
+      if (!Number.isInteger(index) || index < 0) {
+        const next = { ...current }; delete next[group]; return next;
+      }
+      return { ...current, [group]: {
+        index, qty: String(DIRECT_APPROVAL_GROUPS[group].qty), price: String(SERVICES[index]?.[1] ?? 0),
+      }};
+    });
+  };
   const [reviewSearch, setReviewSearch] = useState("");
   const reviewMatches = (existingAppointments as Appt[])
     .filter((appointment) => appointment.type !== "bloqueio")
@@ -8593,6 +8678,27 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
             alert("Informe um horário final posterior ao início da ausência.");
             return;
           }
+          if (canApproveDirectly && directApproval) {
+            if (!directBudget) {
+              alert("Selecione os serviços previstos e informe quantidade e valor de cada item.");
+              return;
+            }
+            const now = new Date().toISOString();
+            save({
+              ...f,
+              status: "servico",
+              approvedFromSchedule: true,
+              partsEvaluationSkipped: true,
+              serviceScheduled: true,
+              serviceScheduledFor: f.date,
+              serviceScheduledTime: f.time,
+              appointmentServiceType: appointmentTypeFromBudget(directBudget),
+              budget: directBudget,
+              budgetEditedBy: currentUser,
+              budgetEditedAt: now,
+            } as Appt);
+            return;
+          }
           save(f);
         }}
       >
@@ -8612,6 +8718,14 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
           .appointment-modal>.toggle{flex:0 0 auto;margin:10px 0 0!important}
           .appointment-modal>footer{position:sticky;bottom:0;z-index:3;flex:0 0 auto;margin-top:8px;padding-top:10px;background:var(--card,#fff);box-shadow:0 -8px 16px rgba(255,255,255,.88)}
           .appointment-internal-note-field{padding:10px;border:1px solid #efd58b;border-radius:9px;background:#fffaf0}
+          .direct-approval-box{grid-column:1/-1;display:grid;gap:10px;padding:13px;border:1px solid #a9d9b5;border-radius:9px;background:#f2faf4;color:#1d4730}
+          .direct-approval-toggle{display:flex!important;gap:10px;align-items:flex-start;margin:0!important}.direct-approval-toggle input{width:auto!important;flex:0 0 auto;margin-top:3px!important}.direct-approval-toggle span{display:grid;gap:3px}.direct-approval-toggle small{font-size:12px;font-weight:400}
+          .direct-approval-items{display:grid;gap:7px}
+          .direct-approval-item{display:grid;grid-template-columns:minmax(180px,1fr) 90px 125px 115px;gap:10px;align-items:end;padding:9px;border:1px solid #c4ddc9;border-radius:7px;background:#fff}
+          .direct-approval-item label{min-width:0;margin:0!important}.direct-approval-item input,.direct-approval-item select{width:100%;box-sizing:border-box}.direct-approval-item>b{min-height:38px;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap}
+          .direct-approval-total{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.direct-approval-total strong{font-size:19px}
+          .app.dark .direct-approval-box{background:#182c25;color:#cbe9d1;border-color:#3c7351}.app.dark .direct-approval-item{background:#17202c;border-color:#3c7351}
+          @media(max-width:580px){.direct-approval-item{grid-template-columns:1fr 1fr}.direct-approval-item>label:first-child{grid-column:1/-1}.direct-approval-item>b{grid-column:1/-1;min-height:0}.direct-approval-box{padding:9px}}
           .appointment-review-search{grid-column:1/-1!important;padding:10px;border:1px solid #bad0e6;border-radius:9px;background:#f5faff}
           .appointment-review-search>b{display:block;margin-bottom:5px;font-size:13px}
           .appointment-review-search>small{display:block;margin:5px 0 8px;color:#52677d;font-size:11px}
@@ -8653,7 +8767,9 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
             Tipo
             <select
               value={f.type}
-              onChange={(e) =>
+              disabled={!!initial?.approvedFromSchedule && initial.status === "servico"}
+              onChange={(e) => {
+                setDirectApproval(false); setDirectItems({});
                 setF({
                   ...f,
                   type: e.target.value as any,
@@ -8663,8 +8779,8 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                       : undefined,
                   reviewWithService:
                     e.target.value === "revisao" ? f.reviewWithService : false,
-                })
-              }
+                });
+              }}
             >
               <option value="cliente">Atendimento comum</option>
               <option value="retorno">Retorno após serviço</option>
@@ -8679,7 +8795,9 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
               <select
                 required
                 value={f.appointmentServiceType || ""}
-                onChange={(e) =>
+                disabled={!!initial?.approvedFromSchedule && initial.status === "servico"}
+                onChange={(e) => {
+                  setDirectApproval(false); setDirectItems({});
                   setF({
                     ...f,
                     appointmentServiceType: e.target.value as
@@ -8691,8 +8809,8 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                       | "alinhamento_balanceamento_suspensao"
                       | "alinhamento_balanceamento_montagem"
                       | "servicos",
-                  })
-                }
+                  });
+                }}
               >
                 <option value="">Selecione o motivo do agendamento</option>
                 <option value="gabaritagem">Avaliação gabaritagem</option>
@@ -8719,6 +8837,34 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                 técnicos.
               </small>
             </label>
+          )}
+          {canApproveDirectly && (
+            <div className="direct-approval-box">
+              <label className="direct-approval-toggle">
+                <input type="checkbox" checked={directApproval} onChange={event => setDirectApproval(event.target.checked)} />
+                <span><b>Orçamento já aprovado pelo cliente</b><small>Escolha os itens e salve diretamente como serviço aprovado, sem abrir a avaliação.</small></span>
+              </label>
+              {directApproval && <>
+                <div className="direct-approval-items">
+                  {directGroups.map(group => {
+                    const config = DIRECT_APPROVAL_GROUPS[group], item = directItems[group];
+                    return <div className="direct-approval-item" key={group}>
+                      <label>{config.label}<select required value={item?.index ?? ""} onChange={event => changeDirectItem(group, event.target.value === "" ? -1 : Number(event.target.value))}>
+                        <option value="">Selecione o item</option>
+                        {config.indexes.map(index => <option key={index} value={index}>{SERVICES[index][0]}</option>)}
+                      </select></label>
+                      <label>Qtd.<input aria-label={`Quantidade de ${config.label}`} type="number" min="1" step="1" required disabled={!item} value={item?.qty ?? ""} onChange={event => item && setDirectItems(current => ({ ...current, [group]: { ...item, qty: event.target.value } }))}/></label>
+                      <label>Valor unitário R$<input aria-label={`Valor unitário de ${config.label}`} type="number" min="0" step="0.01" inputMode="decimal" required disabled={!item} value={item?.price ?? ""} onChange={event => item && setDirectItems(current => ({ ...current, [group]: { ...item, price: event.target.value } }))}/></label>
+                      <b>{item && item.qty && item.price ? brl(Number(item.qty) * Number(item.price)) : "—"}</b>
+                    </div>;
+                  })}
+                </div>
+                <div className="direct-approval-total"><small>{directBudget ? "Total dos serviços, antes das condições de pagamento." : "Selecione todos os itens previstos para aprovar."}</small><strong>{directBudget ? brl(directTotal) : "—"}</strong></div>
+              </>}
+            </div>
+          )}
+          {initial?.approvedFromSchedule && initial.status === "servico" && initial.budget && (
+            <div className="direct-approval-box"><b>✓ Serviço aprovado</b><small>Os itens e valores estão salvos na proposta. Para alterá-los, use Abrir proposta.</small></div>
           )}
           {(f.type === "revisao" || f.type === "retorno") && (
             <div className="appointment-review-search">
@@ -9068,7 +9214,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
           <button type="button" onClick={close}>
             Cancelar
           </button>
-          <button className="primary">Salvar agendamento</button>
+          <button className="primary" disabled={canApproveDirectly && directApproval && !directBudget}>{canApproveDirectly && directApproval ? "Aprovar e salvar agendamento" : "Salvar agendamento"}</button>
         </footer>
       </form>
     </div>
@@ -9133,7 +9279,7 @@ function VehicleEntryChecklistModal({ appointment, currentUser, close, save }: a
     </div>
   );
 }
-function Message({ text, phone = "", appointment = null, close, onSent, sent, closeAfterSent = false, sentLabel = "Orçamento enviado" }: any) {
+function Message({ text, phone = "", appointment = null, close, onSent, sent, closeAfterSent = false, sentLabel = "Orçamento enviado", approvalConfirmation = false, saveStatus = "saved" }: any) {
   const normalizedPhone = String(phone || "").replace(/\D/g, ""),
     whatsappNumber = normalizedPhone.length >= 10 && normalizedPhone.length <= 11
       ? `55${normalizedPhone}`
@@ -9146,7 +9292,10 @@ function Message({ text, phone = "", appointment = null, close, onSent, sent, cl
     <div className="backdrop">
       <div className="messagebox">
         <style>{`.message-phone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid #bfd0e3;border-radius:9px;background:#f3f8fd}.message-phone span{display:grid;gap:2px}.message-phone small{color:#5b6f82;font-weight:800}.message-phone b{font-size:16px;color:#172b44;letter-spacing:.03em}.message-phone button{flex:0 0 auto;border:1px solid #aabed2;border-radius:7px;padding:7px 9px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.message-phone button:disabled{opacity:.55;cursor:not-allowed}`}</style>
-        <h2>{phone ? "Confirmação do agendamento" : "Mensagem para WhatsApp"}</h2>
+        <h2>{approvalConfirmation ? "Serviço aprovado — confirmação do agendamento" : phone ? "Confirmação do agendamento" : "Mensagem para WhatsApp"}</h2>
+        {approvalConfirmation && <p role="status" style={{fontWeight:700,color:saveStatus === "error" ? "#b91c1c" : saveStatus === "pending" ? "#9a640e" : "#23713c"}}>
+          {saveStatus === "saved" ? "✓ Agendamento aprovado e confirmado no banco." : saveStatus === "error" ? "Não foi possível confirmar a gravação. Aguarde a nova tentativa antes de enviar." : "Salvando o agendamento no banco. Aguarde a confirmação…"}
+        </p>}
         <p>
           Copie e cole no WhatsApp. O sistema não enviará automaticamente.
         </p>
@@ -9161,6 +9310,7 @@ function Message({ text, phone = "", appointment = null, close, onSent, sent, cl
           <button onClick={close}>Fechar</button>
           <button
             className="primary"
+            disabled={saveStatus !== "saved"}
             onClick={async () => {
               await navigator.clipboard.writeText(messageText);
               setCopied(true);
@@ -9168,7 +9318,7 @@ function Message({ text, phone = "", appointment = null, close, onSent, sent, cl
           >
             {copied ? "Copiado ✓" : "Copiar mensagem"}
           </button>
-          {whatsappNumber && <button onClick={async () => {
+          {whatsappNumber && <button disabled={saveStatus !== "saved"} onClick={async () => {
             await navigator.clipboard.writeText(messageText);
             setCopied(true);
             window.open(`https://wa.me/${whatsappNumber}`, "_blank", "noopener,noreferrer");
