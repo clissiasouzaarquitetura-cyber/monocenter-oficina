@@ -1162,68 +1162,111 @@ export default function App({ initialState, user, onLogout }: any) {
   const firstSave = useRef(true),
     skipSave = useRef(false),
     syncBlockedUntil = useRef(0),
-    saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
+    confirmedState = useRef<Record<string, any> | null>(null),
+    latestState = useRef<Record<string, any> | null>(null),
+    pendingSave = useRef(false),
+    savingRequest = useRef(false);
+  const [databaseSaveStatus, setDatabaseSaveStatus] = useState<"saved" | "pending" | "error">("saved");
+  const [databaseSaveError, setDatabaseSaveError] = useState("");
   useEffect(() => {
-    if (skipSave.current) {
-      skipSave.current = false;
-      return;
-    }
-    if (firstSave.current) {
-      firstSave.current = false;
-      return;
-    }
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      const state = {
-        appointments,
-        geometryDrafts,
-        deletedAppointmentIds,
-        footerSize,
-        roundStep,
-        statusColors,
-        status,
-        evaluationNotes,
-        checks,
-        custom,
-        techs,
-        holidays,
-        evaluator,
-        started,
-        templates,
-        parts,
-        selectedServices,
-        serviceQty,
-        servicePrices,
-        serviceCourtesy,
-        quickQuoteServiceIndexes,
-        manualServices,
-        proposalPaymentOptions,
-        patioNotes,
-        budgetExclusions,
-        processStatus,
-        purchaseChecks,
-        purchaseOrderStates,
-      };
-      fetch("/api/state", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          state,
-          action: "Atualizou informações do sistema",
-          entity: view,
-          detail: activeAppointment
-            ? `${activeAppointment.client} · ${activeAppointment.plate || "sem placa"}`
-            : "Dados gerais",
-        }),
-      })
-        .then((r) => {
-          if (r.status === 401) onLogout();
-        })
-        .catch(() => {});
-    }, 700);
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+    const warn = (event: BeforeUnloadEvent) => {
+      if (pendingSave.current) { event.preventDefault(); event.returnValue = ""; }
     };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+  useEffect(() => {
+    const state = {
+      appointments,
+      geometryDrafts,
+      deletedAppointmentIds,
+      footerSize,
+      roundStep,
+      statusColors,
+      status,
+      evaluationNotes,
+      checks,
+      custom,
+      techs,
+      holidays,
+      evaluator,
+      started,
+      templates,
+      parts,
+      selectedServices,
+      serviceQty,
+      servicePrices,
+      serviceCourtesy,
+      quickQuoteServiceIndexes,
+      manualServices,
+      proposalPaymentOptions,
+      patioNotes,
+      budgetExclusions,
+      processStatus,
+      purchaseChecks,
+      purchaseOrderStates,
+    };
+    latestState.current = state;
+    if (firstSave.current || skipSave.current) {
+      firstSave.current = false;
+      skipSave.current = false;
+      confirmedState.current = state;
+      return;
+    }
+    pendingSave.current = true;
+    setDatabaseSaveStatus("pending");
+    let cancelled = false;
+    const flush = async () => {
+      if (cancelled) return;
+      if (savingRequest.current) {
+        saveTimer.current = setTimeout(flush, 250);
+        return;
+      }
+      const snapshot = latestState.current;
+      const baseline = confirmedState.current;
+      if (!snapshot || !baseline) return;
+      const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+      const patch: Record<string, any> = {};
+      for (const key of Object.keys(snapshot)) {
+        if (key !== "appointments" && key !== "deletedAppointmentIds" && !same(snapshot[key], baseline[key])) patch[key] = snapshot[key];
+      }
+      const before = new Map<number, Appt>((baseline.appointments ?? []).map((a: Appt) => [a.id, a]));
+      const changes = (snapshot.appointments as Appt[]).filter(a => !same(a, before.get(a.id)));
+      if (changes.length) patch.appointments = changes;
+      const deleted = (snapshot.deletedAppointmentIds as number[]).filter(id => !(baseline.deletedAppointmentIds ?? []).includes(id));
+      if (deleted.length) patch.deletedAppointmentIds = deleted;
+      if (!Object.keys(patch).length) {
+        pendingSave.current = false;
+        setDatabaseSaveStatus("saved");
+        setDatabaseSaveError("");
+        return;
+      }
+      savingRequest.current = true;
+      try {
+        const response = await fetch("/api/state", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ state: patch, action: "Atualizou informações do sistema", entity: view, detail: activeAppointment ? `${activeAppointment.client} · ${activeAppointment.plate || "sem placa"}` : "Dados gerais" }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.ok) throw new Error(result?.error || `Falha na gravação (HTTP ${response.status}).`);
+        const persisted = new Map<number, Appt>((result.state?.appointments ?? []).map((a: Appt) => [a.id, a]));
+        if (changes.some(a => !persisted.has(a.id) || Number(persisted.get(a.id)?._updatedAt ?? 0) !== Number(a._updatedAt ?? 0))) throw new Error("Alteração concorrente detectada. Confira o registro antes de continuar.");
+        confirmedState.current = snapshot;
+        if (latestState.current === snapshot) {
+          pendingSave.current = false;
+          setDatabaseSaveStatus("saved");
+          setDatabaseSaveError("");
+        } else if (!cancelled) saveTimer.current = setTimeout(flush, 50);
+      } catch (error) {
+        pendingSave.current = true;
+        setDatabaseSaveStatus("error");
+        setDatabaseSaveError(error instanceof Error ? error.message : "Sem conexão com o banco.");
+        if (!cancelled) saveTimer.current = setTimeout(flush, 5000);
+      } finally { savingRequest.current = false; }
+    };
+    saveTimer.current = setTimeout(flush, 700);
+    return () => { cancelled = true; if (saveTimer.current) clearTimeout(saveTimer.current); };
   }, [
     appointments,
     geometryDrafts,
@@ -1258,46 +1301,17 @@ export default function App({ initialState, user, onLogout }: any) {
     let alive = true;
     const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b),
       sync = async () => {
-        if (Date.now() < syncBlockedUntil.current) return;
+        if (pendingSave.current || Date.now() < syncBlockedUntil.current) return;
         try {
           const r = await fetch("/api/state", { cache: "no-store" });
           if (r.status === 401) {
-            onLogout();
+            if (!pendingSave.current) onLogout();
             return;
           }
           const d = await r.json(),
             s = d.state;
-          if (!alive || !s || Date.now() < syncBlockedUntil.current) return;
+          if (!alive || !s || pendingSave.current || Date.now() < syncBlockedUntil.current) return;
           let changed = false;
-          // A leitura periódica pode retornar uma cópia anterior do servidor
-          // enquanto um novo agendamento ainda está sendo salvo. Nunca deixe
-          // essa cópia antiga apagar um card criado nesta tela.
-          const appointmentTimestamp = (appointment: Appt) => {
-            const direct = Number(appointment?._updatedAt);
-            if (Number.isFinite(direct) && direct > 0) return direct;
-            const edited = Date.parse(String(appointment?.lastEditedAt ?? ""));
-            if (Number.isFinite(edited)) return edited;
-            const created = Date.parse(String(appointment?.createdAt ?? ""));
-            return Number.isFinite(created) ? created : 0;
-          };
-          const mergeAppointments = (local: Appt[], remote: Appt[] | undefined) => {
-            if (!Array.isArray(remote)) return local;
-            const remoteById = new Map(remote.map((appointment) => [appointment.id, appointment]));
-            const localIds = new Set(local.map((appointment) => appointment.id));
-            const merged = local.map((appointment) => {
-              const serverAppointment = remoteById.get(appointment.id);
-              if (!serverAppointment) return appointment;
-              return appointmentTimestamp(serverAppointment) > appointmentTimestamp(appointment)
-                ? serverAppointment
-                : appointment;
-            });
-            remote.forEach((appointment) => {
-              if (!localIds.has(appointment.id) && !deletedAppointmentIds.includes(appointment.id)) {
-                merged.push(appointment);
-              }
-            });
-            return merged;
-          };
           const apply = (setter: any, current: any, next: any) => {
             if (next !== undefined && !same(current, next)) {
               changed = true;
@@ -1307,7 +1321,7 @@ export default function App({ initialState, user, onLogout }: any) {
           apply(
             setAppointments,
             appointments,
-            mergeAppointments(appointments, s.appointments),
+            s.appointments,
           );
           apply(setGeometryDrafts, geometryDrafts, s.geometryDrafts);
           apply(
@@ -1819,38 +1833,6 @@ export default function App({ initialState, user, onLogout }: any) {
         60,
       );
     },
-    geometrySharedState = (
-      nextAppointments: Appt[],
-      nextGeometryDrafts: StandaloneGeometryReport[],
-    ) => ({
-      appointments: nextAppointments,
-      geometryDrafts: nextGeometryDrafts,
-      deletedAppointmentIds,
-      footerSize,
-      roundStep,
-      status,
-      evaluationNotes,
-      checks,
-      custom,
-      techs,
-      holidays,
-      evaluator,
-      started,
-      templates,
-      parts,
-      selectedServices,
-      serviceQty,
-      servicePrices,
-      serviceCourtesy,
-      quickQuoteServiceIndexes,
-      manualServices,
-      proposalPaymentOptions,
-      patioNotes,
-      budgetExclusions,
-      processStatus,
-      purchaseChecks,
-      purchaseOrderStates,
-    }),
     persistGeometryState = async (
       nextAppointments: Appt[],
       nextGeometryDrafts: StandaloneGeometryReport[],
@@ -1862,7 +1844,7 @@ export default function App({ initialState, user, onLogout }: any) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          state: geometrySharedState(nextAppointments, nextGeometryDrafts),
+          state: { appointments: nextAppointments.filter(item => !appointments.some(old => old.id === item.id && JSON.stringify(old) === JSON.stringify(item))), geometryDrafts: nextGeometryDrafts },
           action,
           entity: "Laudo de geometria",
           detail,
@@ -2105,7 +2087,7 @@ export default function App({ initialState, user, onLogout }: any) {
             <b>{user.displayName}</b>
             <small>Usuário conectado</small>
           </span>
-          <button onClick={onLogout}>Sair</button>
+          <button onClick={() => { if (pendingSave.current) { alert("Há alterações ainda não confirmadas. Aguarde o salvamento antes de sair."); return; } onLogout(); }}>Sair</button>
         </div>
       </aside>
       <main>
@@ -2125,6 +2107,10 @@ export default function App({ initialState, user, onLogout }: any) {
             </button>
           </div>
         </header>
+        <style>{`@media print{.database-save-status{display:none!important}}`}</style>
+        <div className="database-save-status" role="status" style={{ margin: "6px 0", padding: "8px 12px", borderRadius: 6, fontSize: 13, background: databaseSaveStatus === "error" ? "#fce8e6" : databaseSaveStatus === "pending" ? "#fff4cf" : "#e5f5e9", color: databaseSaveStatus === "error" ? "#96201b" : "#254432" }}>
+          {databaseSaveStatus === "saved" ? "✓ Alterações confirmadas no banco compartilhado" : databaseSaveStatus === "pending" ? "Salvando no banco compartilhado… Aguarde a confirmação antes de fechar." : `⚠ Não foi possível salvar: ${databaseSaveError}. Tentando novamente. Não feche esta tela.`}
+        </div>
         {view === "agenda" && (
           <Agenda
             data={appointments}
@@ -2513,6 +2499,7 @@ export default function App({ initialState, user, onLogout }: any) {
             servicePrices={servicePrices}
             setServicePrices={setServicePrices}
             onBack={() => {
+              setDeletedAppointmentIds((ids) => [...new Set([...ids, activeAppointment.id])]);
               setAppointments((list) => list.filter((item) => item.id !== activeAppointment.id));
               setActiveAppointment(null);
               setView("orcamento_whats");
@@ -4474,7 +4461,7 @@ export default function App({ initialState, user, onLogout }: any) {
                           }),
                         );
                         alert(
-                          `Serviço aprovado e agendado para ${new Date(`${serviceScheduleDate}T12:00:00`).toLocaleDateString("pt-BR")}, às ${serviceScheduleTime}. Você já pode abrir a proposta desse agendamento e imprimir a folha de pátio aprovada.`,
+                          `Serviço preparado para ${new Date(`${serviceScheduleDate}T12:00:00`).toLocaleDateString("pt-BR")}, às ${serviceScheduleTime}. Aguarde a confirmação de salvamento na agenda antes de fechar o sistema.`,
                         );
                         setView("agenda");
                         scrollTo(0, 0);
@@ -5456,6 +5443,7 @@ export default function App({ initialState, user, onLogout }: any) {
             save={(a: Appt) => {
               const isNewAppointment = !appointments.some((x) => x.id === a.id);
               const now = new Date().toISOString();
+              syncBlockedUntil.current = Date.now() + 4000;
               const updated = {
                 ...a,
                 // Editar e salvar um orçamento que estava fora da agenda é a
@@ -5473,11 +5461,7 @@ export default function App({ initialState, user, onLogout }: any) {
               setDeletedAppointmentIds((ids) =>
                 ids.filter((id) => id !== a.id),
               );
-              setAppointments(
-                !isNewAppointment
-                  ? appointments.map((x) => (x.id === a.id ? updated : x))
-                  : [...appointments, updated],
-              );
+              setAppointments((current) => current.some((x) => x.id === a.id) ? current.map((x) => x.id === a.id ? updated : x) : [...current, updated]);
               setModal(false);
               if (isNewAppointment && updated.type !== "bloqueio") {
                 const confirmationText = String(templates.agendamento || defaultTemplates.agendamento || "")
@@ -6252,6 +6236,9 @@ function Agenda({
       );
     })
     .map((appointment) => {
+      if (appointment.quoteChannel === "whatsapp" && appointment.serviceScheduledFor) {
+        return { ...appointment, date: appointment.serviceScheduledFor, time: appointment.serviceScheduledTime || appointment.time };
+      }
       // Corrige também as agendas já existentes: se a ficha original do
       // orçamento Whats foi finalizada, a cópia agendada deve ser exibida
       // como finalizada, nunca como serviço pendente.
