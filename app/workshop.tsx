@@ -6777,6 +6777,11 @@ function Agenda({
         .day article .appointment-internal-note b{font-weight:900}
         .day article .appointment-customer-note{display:block;white-space:pre-wrap}
         .day article .appointment-attendance-log{margin-top:6px;min-width:0}
+        .day article > .appointment-actions{grid-column:2/-1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(42px,auto);gap:7px;align-items:stretch;justify-items:stretch;width:100%;min-width:0;margin-top:6px;text-align:center}
+        .day article > .appointment-actions > button{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:42px;height:100%;margin:0!important;padding:8px 7px;white-space:normal!important;overflow-wrap:anywhere;text-align:center;line-height:1.3}
+        .day article > .appointment-actions > .appointment-action-wide,.day article > .appointment-actions > .evaluation-worksheet-button{grid-column:1/-1}
+        .day article > .appointment-actions > .pre-attendance-button:not(.evaluation-worksheet-button) + .evaluation-worksheet-button{grid-column:auto}
+        @media(max-width:700px){.day article > .appointment-actions{grid-column:1/-1}}
         .day article .appointment-attendance-log>summary{display:list-item;width:fit-content;max-width:100%;box-sizing:border-box;cursor:pointer;border:1px solid #a7b4c5;border-radius:6px;background:rgba(255,255,255,.68);color:#334155;padding:5px 9px;font-size:11px;font-weight:800;line-height:1.4}
         .day article .appointment-attendance-log>summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
         .day article .appointment-attendance-log-entries{padding:5px 0 0;display:grid;gap:3px}
@@ -7755,7 +7760,7 @@ function Agenda({
                       (a.budget.processStatus === "Em andamento" ||
                         a.budget.processStatus === "Finalizado") && (
                         <button
-                          className="proposal-card-action"
+                          className="proposal-card-action appointment-action-wide"
                           onClick={() => start(a, "proposta")}
                         >
                           Abrir proposta →
@@ -7787,7 +7792,7 @@ function Agenda({
                         a.status === "avaliou" ||
                         a.budget.processStatus === "Finalizado") && (
                         <button
-                          className="danger"
+                          className="danger appointment-action-wide"
                           onClick={() => revertApprovedService(a)}
                         >
                           {a.status === "avaliou" && !a.serviceScheduled
@@ -7799,7 +7804,7 @@ function Agenda({
                       a.inProgress &&
                       a.budget?.processStatus !== "Finalizado" && (
                         <button
-                          className="vehicle-left-action"
+                          className="vehicle-left-action appointment-action-wide"
                           onClick={() => vehicleLeft(a)}
                         >
                           Veículo saiu da oficina
@@ -7811,7 +7816,7 @@ function Agenda({
                         a.status === "faltou" ||
                         (a.serviceScheduled && !a.inProgress)) && (
                         <button
-                          className={`no-show-action${a.status === "faltou" ? " undo" : ""}`}
+                          className={`appointment-action-wide no-show-action${a.status === "faltou" ? " undo" : ""}`}
                           onClick={() => markNoShow(a)}
                         >
                           {a.status === "faltou"
@@ -7824,7 +7829,7 @@ function Agenda({
                       Excluir
                     </button>
                     {!isEmployeeAbsence(a) && a.status !== "faltou" && (
-                      <button onClick={() => {
+                      <button className="appointment-action-wide" onClick={() => {
                         if (a.serviceScheduled && !a.inProgress && a.date > iso(new Date())) {
                           alert("Este serviço já está aprovado, mas o veículo está agendado para " + fmt(a.date) + ". A folha aprovada pode ser impressa em ‘Abrir proposta’. Quando o veículo chegar, use este botão para iniciar o serviço.");
                           return;
