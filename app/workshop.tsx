@@ -524,6 +524,13 @@ type StandaloneGeometryReport = {
   linkedBy?: string;
   report?: GeometryReportData;
 };
+type PreviousMaintenance = { date: string; km: string; services: string };
+const normalizePreviousMaintenance = (value: unknown): PreviousMaintenance[] =>
+  Array.isArray(value) ? value.filter(row => row && typeof row === "object").map(row => ({
+    date: String(row.date ?? "").trim(),
+    km: String(row.km ?? "").trim(),
+    services: String(row.services ?? "").trim(),
+  })).filter(row => row.date || row.km || row.services) : [];
 type Appt = {
   id: number;
   workOrder?: string;
@@ -544,6 +551,7 @@ type Appt = {
   km: string;
   note: string;
   internalNote?: string;
+  previousMaintenance?: PreviousMaintenance[];
   // Registro livre para atendimentos que não geram avaliação nem orçamento.
   attendanceNote?: string;
   type: "cliente" | "retorno" | "garantia" | "revisao" | "bloqueio";
@@ -8623,6 +8631,10 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
         createdAt: new Date().toISOString(),
       } as Appt),
   );
+  const [previousMaintenance, setPreviousMaintenance] = useState<PreviousMaintenance[]>(() =>
+    normalizePreviousMaintenance(initial?.previousMaintenance));
+  const updatePreviousMaintenance = (index: number, key: keyof PreviousMaintenance, value: string) =>
+    setPreviousMaintenance(current => current.map((row, i) => i === index ? { ...row, [key]: value } : row));
   const [directApproval, setDirectApproval] = useState(false);
   const [directItems, setDirectItems] = useState<Partial<Record<DirectApprovalGroup, DirectApprovalItem>>>({});
   const directGroups = directApprovalGroups(f.appointmentServiceType);
@@ -8678,6 +8690,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
             alert("Informe um horário final posterior ao início da ausência.");
             return;
           }
+          const savedForm = { ...f, previousMaintenance: normalizePreviousMaintenance(previousMaintenance) };
           if (canApproveDirectly && directApproval) {
             if (!directBudget) {
               alert("Selecione os serviços previstos e informe quantidade e valor de cada item.");
@@ -8685,7 +8698,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
             }
             const now = new Date().toISOString();
             save({
-              ...f,
+              ...savedForm,
               status: "servico",
               approvedFromSchedule: true,
               partsEvaluationSkipped: true,
@@ -8699,7 +8712,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
             } as Appt);
             return;
           }
-          save(f);
+          save(savedForm);
         }}
       >
         <style>{`
@@ -8726,6 +8739,12 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
           .direct-approval-total{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.direct-approval-total strong{font-size:19px}
           .app.dark .direct-approval-box{background:#182c25;color:#cbe9d1;border-color:#3c7351}.app.dark .direct-approval-item{background:#17202c;border-color:#3c7351}
           @media(max-width:580px){.direct-approval-item{grid-template-columns:1fr 1fr}.direct-approval-item>label:first-child{grid-column:1/-1}.direct-approval-item>b{grid-column:1/-1;min-height:0}.direct-approval-box{padding:9px}}
+          .appointment-maintenance{grid-column:1/-1!important;border:1px solid #c7d4e0;border-radius:9px;padding:11px;display:grid;gap:8px;background:#f7fafc}
+          .appointment-maintenance-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.appointment-maintenance-top span{display:grid;gap:3px}.appointment-maintenance-top small{font-size:11px;font-weight:400;color:#52677d}
+          .appointment-maintenance-row{display:grid;grid-template-columns:150px 125px minmax(150px,1fr) auto;align-items:end;gap:8px;padding:8px;border:1px solid #d6e0ea;border-radius:7px;background:#fff}
+          .appointment-maintenance-row label{min-width:0;margin:0!important}.appointment-maintenance-row input,.appointment-maintenance-row textarea{width:100%;box-sizing:border-box}.appointment-maintenance-row textarea{min-height:42px!important;resize:vertical}.appointment-maintenance-row button{white-space:nowrap}
+          .app.dark .appointment-maintenance{background:#192735;border-color:#3e5164}.app.dark .appointment-maintenance-row{background:#16202c;border-color:#3e5164}.app.dark .appointment-maintenance-top small{color:#a7b9c9}
+          @media(max-width:650px){.appointment-maintenance-row{grid-template-columns:1fr 1fr}.appointment-maintenance-row label:nth-child(3){grid-column:1/-1}.appointment-maintenance-row button{grid-column:1/-1;justify-self:end}}
           .appointment-review-search{grid-column:1/-1!important;padding:10px;border:1px solid #bad0e6;border-radius:9px;background:#f5faff}
           .appointment-review-search>b{display:block;margin-bottom:5px;font-size:13px}
           .appointment-review-search>small{display:block;margin:5px 0 8px;color:#52677d;font-size:11px}
@@ -9147,6 +9166,22 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
                 Visível apenas para a equipe. Não será enviada nas mensagens ao cliente.
               </small>
             </label>
+          )}
+          {f.type !== "bloqueio" && (
+            <div className="appointment-maintenance">
+              <div className="appointment-maintenance-top">
+                <span><b>Manutenções anteriores (opcional)</b><small>Preencha os dados conhecidos para imprimir na ficha de pré-atendimento.</small></span>
+                <button type="button" onClick={() => setPreviousMaintenance(current => [...current, { date: "", km: "", services: "" }])}>+ Adicionar manutenção</button>
+              </div>
+              {previousMaintenance.map((row, index) => (
+                <div className="appointment-maintenance-row" key={index}>
+                  <label>Data<input type="date" value={row.date} onChange={event => updatePreviousMaintenance(index, "date", event.target.value)}/></label>
+                  <label>KM<input inputMode="numeric" value={row.km} onChange={event => updatePreviousMaintenance(index, "km", event.target.value)} placeholder="Ex.: 80.000"/></label>
+                  <label>Peças / serviços trocados<textarea rows={2} value={row.services} onChange={event => updatePreviousMaintenance(index, "services", event.target.value)} placeholder="Ex.: amortecedores dianteiros"/></label>
+                  <button type="button" className="danger" onClick={() => setPreviousMaintenance(current => current.filter((_, i) => i !== index))}>Remover</button>
+                </div>
+              ))}
+            </div>
           )}
           {f.type !== "bloqueio" && (
             <label className="wide appointment-leave-vehicle-toggle">
@@ -9739,9 +9774,15 @@ function PreAttendancePrintSheet({
           })),
       ]
     : [];
-  const showApprovedBudgetOnPreAttendance =
-    (appointment.status === "servico" || appointment.serviceScheduled) &&
-    approvedBudgetItems.length > 0;
+  const isApprovedPreAttendance = appointment.status === "servico" || !!appointment.serviceScheduled;
+  const showApprovedBudgetOnPreAttendance = isApprovedPreAttendance && approvedBudgetItems.length > 0;
+  // Para listas extensas, duas duplas de colunas tornam a impressão mais compacta.
+  const budgetColumns = approvedBudgetItems.length >= 16 ? 2 : 1;
+  const budgetPrintRows = Array.from({ length: Math.ceil(approvedBudgetItems.length / budgetColumns) }, (_, index) =>
+    Array.from({ length: budgetColumns }, (_, column) => approvedBudgetItems[index * budgetColumns + column]));
+  const maintenanceRecords = normalizePreviousMaintenance(appointment.previousMaintenance);
+  const maintenancePrintRows = [...maintenanceRecords,
+    ...Array.from({ length: Math.max(0, 4 - maintenanceRecords.length) }, () => ({ date: "", km: "", services: "" }))];
   const approvedBudgetTotal = approvedBudgetItems.reduce(
     (total, item) => total + Number(item.value || 0),
     0,
@@ -9749,7 +9790,7 @@ function PreAttendancePrintSheet({
   const compactPreAttendance = (showApprovedBudgetOnPreAttendance && approvedBudgetItems.length >= 8) ||
     ((appointment.type === "revisao" || appointment.type === "retorno") && lastServiceDescriptions.length >= 10);
   return (
-    <section className={`pre-attendance-print-sheet${compactPreAttendance ? " compact-pre-attendance" : ""}`} aria-hidden="true">
+    <section className={`pre-attendance-print-sheet${isApprovedPreAttendance ? " approved-pre-attendance" : ""}${compactPreAttendance ? " compact-pre-attendance" : ""}`} aria-hidden="true">
       <style>{`
         .pre-attendance-print-sheet{display:none}
         @media print{
@@ -9802,6 +9843,18 @@ function PreAttendancePrintSheet({
           body.print-pre-attendance .compact-pre-attendance .pre-attendance-maintenance-row{min-height:5.5mm!important}
           body.print-pre-attendance .compact-pre-attendance .pre-attendance-sign{margin-top:7mm!important}
           body.print-pre-attendance .compact-pre-attendance .pre-attendance-sign span{padding-top:3mm!important}
+          body.print-pre-attendance .approved-pre-attendance .pre-attendance-data{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+          body.print-pre-attendance .approved-pre-attendance .pre-attendance-data>div{grid-column:span 2!important}
+          body.print-pre-attendance .approved-pre-attendance .pre-attendance-data>div:nth-child(n+4){grid-column:span 3!important}
+          body.print-pre-attendance .approved-pre-attendance .pre-attendance-customer-report{min-height:0!important;line-height:4.2mm!important;padding:1.5mm 2.5mm!important}
+          body.print-pre-attendance .pre-attendance-budget-list.two-columns .pre-attendance-budget-value-col{width:24mm!important}
+          body.print-pre-attendance .pre-attendance-budget-list.two-columns .budget-second-group{border-left:.4mm solid #a6cdb2!important}
+          body.print-pre-attendance .pre-attendance-budget-list.two-columns td,body.print-pre-attendance .pre-attendance-budget-list.two-columns th{padding:.65mm 1.1mm!important}
+          body.print-pre-attendance .pre-attendance-budget-list th.pre-attendance-budget-value{text-align:right!important}
+          body.print-pre-attendance .pre-attendance-maintenance{break-inside:auto!important;page-break-inside:auto!important;overflow:visible!important}
+          body.print-pre-attendance .pre-attendance-maintenance-head{break-after:avoid-page!important}
+          body.print-pre-attendance .pre-attendance-maintenance-row.filled>span{padding:1mm 2mm!important;font-size:8pt!important;line-height:1.25!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;min-width:0!important}
+          body.print-pre-attendance .compact-pre-attendance.approved-pre-attendance .pre-attendance-arrival-note{min-height:16mm!important}
         }
       `}</style>
       <header className="pre-attendance-head">
@@ -9818,26 +9871,31 @@ function PreAttendancePrintSheet({
         <div><small>Cliente</small><b>{appointment.client || "Não informado"}</b></div>
         <div><small>Veículo / modelo</small><b>{appointment.vehicle || "Não informado"}</b></div>
         <div className={`pre-plate${appointment.plate ? "" : " pre-plate-empty"}`}><small>Placa</small><b className={appointment.plate ? "" : "pre-fill-space"}>{appointment.plate || ""}</b></div>
-        <div><small>Data e horário</small><b>{scheduledDate} · {appointment.time || "Horário não informado"}</b></div>
+        {!isApprovedPreAttendance && <div><small>Data e horário</small><b>{scheduledDate} · {appointment.time || "Horário não informado"}</b></div>}
         <div><small>WhatsApp</small><b>{appointment.phone || "Não informado"}</b></div>
         <div><small>Quilometragem</small><b className="pre-fill-space"></b></div>
-        <div><small>Tipo de atendimento</small><b>{plannedService}</b></div>
-        <div><small>Agendado por</small><b>{appointment.scheduledBy || "Não informado"}</b></div>
-        <div><small>Responsável no recebimento</small><b className="pre-fill-space"></b></div>
+        {!isApprovedPreAttendance && <>
+          <div><small>Tipo de atendimento</small><b>{plannedService}</b></div>
+          <div><small>Agendado por</small><b>{appointment.scheduledBy || "Não informado"}</b></div>
+          <div><small>Responsável no recebimento</small><b className="pre-fill-space"></b></div>
+        </>}
       </div>
       <h2>Relato informado pelo cliente</h2>
-      <div className="pre-attendance-note">{preAttendanceCustomerReport}</div>
+      <div className="pre-attendance-note pre-attendance-customer-report">{preAttendanceCustomerReport}</div>
       {showApprovedBudgetOnPreAttendance && (
         <>
           <h2>Itens já aprovados para este atendimento</h2>
           <div className="pre-attendance-approved-budget">
             <b>ORÇAMENTO APROVADO — CONFERIR NA ENTRADA DO VEÍCULO</b>
             <small>{showBudgetValues ? "Itens e valores aprovados pelo cliente." : "Itens combinados com o cliente. Valores não são exibidos nesta ficha."}</small>
-            <table className={`pre-attendance-budget-list${showBudgetValues ? " with-values" : ""}`}>
-              {showBudgetValues && <colgroup><col/><col className="pre-attendance-budget-value-col"/></colgroup>}
-              <thead><tr><th scope="col">Item / quantidade</th>{showBudgetValues && <th scope="col">Valor</th>}</tr></thead>
-              <tbody>{approvedBudgetItems.map((item, index) => (
-                <tr key={`${item.description}-${index}`}><td>{item.description}</td>{showBudgetValues && <td className="pre-attendance-budget-value">{brl(item.value)}</td>}</tr>
+            <table className={`pre-attendance-budget-list${showBudgetValues ? " with-values" : ""}${budgetColumns === 2 ? " two-columns" : ""}`}>
+              <colgroup>{Array.from({ length: budgetColumns }, (_, column) => <Fragment key={column}><col/>{showBudgetValues && <col className="pre-attendance-budget-value-col"/>}</Fragment>)}</colgroup>
+              <thead><tr>{Array.from({ length: budgetColumns }, (_, column) => <Fragment key={column}><th scope="col" className={column ? "budget-second-group" : ""}>Item / quantidade</th>{showBudgetValues && <th scope="col" className="pre-attendance-budget-value">Valor</th>}</Fragment>)}</tr></thead>
+              <tbody>{budgetPrintRows.map((row, index) => (
+                <tr key={index}>{row.map((item, column) => <Fragment key={column}>
+                  <td className={column ? "budget-second-group" : ""}>{item?.description || ""}</td>
+                  {showBudgetValues && <td className="pre-attendance-budget-value">{item ? brl(item.value) : ""}</td>}
+                </Fragment>)}</tr>
               ))}</tbody>
             </table>
             {showBudgetValues && <div className="approved-budget-total"><span>Total aprovado</span><span>{brl(approvedBudgetTotal)}</span></div>}
@@ -9863,11 +9921,11 @@ function PreAttendancePrintSheet({
         </>
       )}
       <h2>Anotações na chegada do veículo</h2>
-      <div className="pre-attendance-note"><strong>Observações, sintomas relatados, quilometragem e orientações:</strong></div>
+      <div className="pre-attendance-note pre-attendance-arrival-note"><strong>Observações, sintomas relatados, quilometragem e orientações:</strong></div>
       <h2>Manutenções anteriores</h2>
       <div className="pre-attendance-maintenance">
         <div className="pre-attendance-maintenance-head"><span>Data</span><span>KM</span><span>Peças / serviços trocados</span></div>
-        {Array.from({ length: 4 }, (_, index) => <div className="pre-attendance-maintenance-row" key={index}><span></span><span></span><span></span></div>)}
+        {maintenancePrintRows.map((row, index) => <div className={`pre-attendance-maintenance-row${row.date || row.km || row.services ? " filled" : ""}`} key={index}><span>{row.date ? (/^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date.split("-").reverse().join("/") : row.date) : ""}</span><span>{row.km}</span><span>{row.services}</span></div>)}
       </div>
       <div className="pre-attendance-sign"><span>Recebido por</span><span>Cliente / responsável pelo veículo</span></div>
       <footer className="pre-attendance-footer">Ficha de apoio para recepção e pré-atendimento · Não substitui orçamento ou ordem de serviço.</footer>
