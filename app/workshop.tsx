@@ -9854,7 +9854,10 @@ function PreAttendancePrintSheet({
           body.print-pre-attendance .pre-attendance-maintenance{break-inside:auto!important;page-break-inside:auto!important;overflow:visible!important}
           body.print-pre-attendance .pre-attendance-maintenance-head{break-after:avoid-page!important}
           body.print-pre-attendance .pre-attendance-maintenance-row.filled>span{padding:1mm 2mm!important;font-size:8pt!important;line-height:1.25!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;min-width:0!important}
-          body.print-pre-attendance .compact-pre-attendance.approved-pre-attendance .pre-attendance-arrival-note{min-height:16mm!important}
+          body.print-pre-attendance .pre-attendance-arrival-note,
+          body.print-pre-attendance .compact-pre-attendance.approved-pre-attendance .pre-attendance-arrival-note{min-height:8mm!important;height:auto!important;padding:1mm 2.5mm!important;line-height:normal!important;background:#fff!important}
+          body.print-pre-attendance .pre-attendance-arrival-note strong{margin:0!important;font-size:8pt!important;line-height:1.2!important;width:auto!important;padding:0!important}
+          body.print-pre-attendance .compact-pre-attendance.approved-pre-attendance .pre-attendance-footer{margin-top:2mm!important;padding-top:1mm!important}
         }
       `}</style>
       <header className="pre-attendance-head">
