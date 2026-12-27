@@ -8233,7 +8233,6 @@ function AttendancePreviewModal({ appointment, roundStep, close, openEntryCheckl
       >
         <header className="attendance-preview-header">
           <span>
-            <small>VISUALIZAÇÃO RÁPIDA</small>
             <h2 id="attendance-preview-title">Resumo do atendimento</h2>
             <p>
               {appointment.client} · {appointment.vehicle || "Veículo não informado"}
@@ -8244,164 +8243,189 @@ function AttendancePreviewModal({ appointment, roundStep, close, openEntryCheckl
             ×
           </button>
         </header>
-
-        <div className="attendance-preview-badges">
-          <b>{statusLabel}</b>
-          <span>{attendanceType}</span>
-          {appointment.workOrder && <span>OS {appointment.workOrder}</span>}
-        </div>
-
-        <div className="attendance-preview-grid">
-          <section>
-            <h3>Agendamento</h3>
-            <p><b>Data e horário</b>{fmt(appointment.date)}, às {appointment.time}</p>
-            <p><b>Contato</b>{appointment.phone || "Não informado"}</p>
-            <p><b>Quilometragem</b>{appointment.km ? `${appointment.km} km` : "Não informada"}</p>
-            <p><b>Agendado por</b>{appointment.scheduledBy || "Não informado"}</p>
-            <p><b>Registro</b>{dateTime(appointment.createdAt)}</p>
-          </section>
-          <section>
-            <h3>Abertura e avaliação</h3>
-            <p><b>Início</b>{appointment.startedAt || "Não iniciado"}</p>
-            <p><b>Técnico</b>{appointment.tech || "Não informado"}</p>
-            <p>
-              <b>Avaliação de peças</b>
-              {appointment.partsEvaluationSkipped
-                ? "Não realizada por opção do atendimento"
-                : evaluatedCount
-                  ? `${evaluatedCount} itens avaliados${attentionCount ? ` · ${attentionCount} com atenção` : ""}`
-                  : "Ainda sem itens registrados"}
-            </p>
-            <p><b>Registrada por</b>{appointment.evaluationRecordedBy || "Não informado"}</p>
-            <p><b>Data do registro</b>{dateTime(appointment.evaluationRecordedAt)}</p>
-          </section>
-        </div>
-
-        <section className="attendance-preview-section entry-checklist-summary-card">
-          <div className="attendance-preview-section-title">
-            <h3>Checklist de entrada</h3>
-            <strong>{appointment.entryChecklist?.completedAt ? "Concluído" : appointment.entryChecklist?.skipped ? "Não feito" : "Pendente"}</strong>
+        <div className="attendance-preview-body">
+          <div className="attendance-preview-badges">
+            <b>{statusLabel}</b>
+            <span>{attendanceType}</span>
+            {appointment.workOrder && <span>OS {appointment.workOrder}</span>}
           </div>
-          <p className="attendance-preview-empty">
-            {appointment.entryChecklist?.completedAt
-              ? `Registrado em ${dateTime(appointment.entryChecklist.completedAt)}${appointment.entryChecklist.completedBy ? ` por ${appointment.entryChecklist.completedBy}` : ""}.`
-              : appointment.entryChecklist?.skipped
-                ? "Foi optado por não fazer o checklist na aprovação."
-                : "Ainda não registrado para este atendimento."}
-          </p>
-          <button className="entry-checklist-open" onClick={() => openEntryChecklist?.(appointment)}>
-            {appointment.entryChecklist?.completedAt ? "Ver / editar checklist" : "Abrir checklist de entrada"}
-          </button>
-        </section>
-
-        <section className="attendance-preview-section attendance-preview-evaluation">
-          <div className="attendance-preview-section-title">
-            <h3>Itens avaliados</h3>
-            <strong>{evaluationRows.length}</strong>
-          </div>
-          {!evaluationRows.length ? (
-            <p className="attendance-preview-empty">Nenhum item de avaliação foi registrado.</p>
-          ) : (
-            <div className="attendance-evaluation-items">
-              {evaluationRows.map((item, index) => {
-                const label = item.state === "g"
-                  ? "Bom estado"
-                  : item.state === "y"
-                    ? "Atenção"
-                    : item.state === "r"
-                      ? "Troca urgente"
-                      : "Avaliado";
-                return (
-                  <div className={`evaluation-result ${item.state}`} key={`${item.name}-${index}`}>
-                    <span>
-                      <b>{item.name}</b>
-                      {item.note && <small>{item.note}</small>}
-                    </span>
-                    <strong>{label}</strong>
-                    {item.quoted && <em>Incluído no orçamento</em>}
-                  </div>
-                );
-              })}
+          <details className="attendance-preview-panel" open>
+            <summary>
+              <span className="attendance-panel-title">Dados do cliente e do veículo</span>
+            </summary>
+            <div className="attendance-panel-content">
+              <div className="attendance-preview-fields">
+                <p><b>Cliente</b>{appointment.client || "Não informado"}</p>
+                <p><b>WhatsApp / contato</b>{appointment.phone || "Não informado"}</p>
+                <p><b>Veículo / modelo</b>{appointment.vehicle || "Não informado"}</p>
+                <p><b>Placa</b>{appointment.plate || "Não informada"}</p>
+                <p><b>Quilometragem</b>{appointment.km ? `${appointment.km} km` : "Não informada"}</p>
+                {appointment.vehicleColor && <p><b>Cor do veículo</b>{appointment.vehicleColor}</p>}
+              </div>
             </div>
-          )}
-        </section>
-
-        <section className="attendance-preview-section">
-          <div className="attendance-preview-section-title">
-            <h3>Orçamento e serviços</h3>
-            <strong>{brl(partsTotal + servicesTotal)}</strong>
-          </div>
-          {!partRows.length && !serviceRows.length ? (
-            <p className="attendance-preview-empty">Nenhum item de orçamento foi preenchido.</p>
-          ) : (
-            <div className="attendance-preview-items">
-              {partRows.map((part: any, index: number) => (
-                <div key={`part-${index}`}>
-                  <span><b>{Number(part.qty ?? 1)}x</b> {part.item ?? part.name}</span>
-                  <strong>{brl(Number(part.qty ?? 1) * saleOf(part, roundStep))}</strong>
-                </div>
-              ))}
-              {serviceRows.map((service: any, index: number) => (
-                <div key={`service-${index}`}>
-                  <span><b>{service.quantity}x</b> {service.name}</span>
-                  <strong>
-                    {service.courtesy
-                      ? "Cortesia"
-                      : brl(service.quantity * service.value)}
-                  </strong>
-                </div>
-              ))}
+          </details>
+          <details className="attendance-preview-panel">
+            <summary>
+              <span className="attendance-panel-title">Agendamento</span><span className="attendance-panel-summary">{appointment.date ? appointment.date.split("-").reverse().join("/") : ""}{appointment.time ? ` · ${appointment.time}` : ""}</span>
+            </summary>
+            <div className="attendance-panel-content">
+              <div className="attendance-preview-fields">
+                <p><b>Data e horário</b>{fmt(appointment.date)}, às {appointment.time}</p>
+                <p><b>Tipo de atendimento</b>{attendanceType}</p>
+                <p><b>Agendado por</b>{appointment.scheduledBy || "Não informado"}</p>
+                <p><b>Registro</b>{dateTime(appointment.createdAt)}</p>
+              </div>
             </div>
-          )}
-          <div className="attendance-preview-meta">
-            <span>
-              <b>Orçamento preenchido por</b>
-              {appointment.budgetEditedBy || "Não informado"}
-              {appointment.budgetEditedAt ? ` · ${dateTime(appointment.budgetEditedAt)}` : ""}
-            </span>
-            <span>
-              <b>Envio ao cliente</b>
-              {appointment.quoteSentAt
-                ? `${dateTime(appointment.quoteSentAt)}${appointment.quoteSentBy ? ` por ${appointment.quoteSentBy}` : ""}`
-                : "Ainda não registrado"}
-            </span>
-          </div>
-        </section>
-
-        <div className="attendance-preview-grid">
-          <section>
-            <h3>Conferência</h3>
-            <p><b>Marcações registradas</b>{conferenceChecks}</p>
-            <p><b>Situação</b>{appointment.conference?.finalizedAt ? "Finalizada" : "Em aberto"}</p>
-            <p><b>Finalizada por</b>{appointment.conference?.finalizedBy || "Não informado"}</p>
-            <p><b>Data</b>{dateTime(appointment.conference?.finalizedAt)}</p>
-          </section>
-          <section>
-            <h3>Observações</h3>
-            <p className="attendance-preview-note">
-              <b>Relato do cliente</b>
-              {appointment.note?.trim() || "Não informado."}
-            </p>
-            <p className="attendance-preview-note attendance-preview-internal-note">
-              <b>Observação interna da equipe</b>
-              {appointment.internalNote?.trim() || "Nenhuma observação interna."}
-            </p>
-            {appointment.attendanceNote?.trim() && (
-              <p className="attendance-preview-note attendance-preview-attendance-note">
-                <b>Anotação do atendimento — verificado e realizado</b>
-                {appointment.attendanceNote}
+          </details>
+          <details className="attendance-preview-panel">
+            <summary>
+              <span className="attendance-panel-title">Avaliação</span><span className="attendance-panel-summary">{appointment.partsEvaluationSkipped ? "Não realizada" : evaluatedCount ? `${evaluatedCount} itens${attentionCount ? ` · ${attentionCount} com atenção` : ""}` : "Sem registro"}</span>
+            </summary>
+            <div className="attendance-panel-content">
+              <div className="attendance-preview-fields">
+                <p><b>Início</b>{appointment.startedAt || "Não iniciado"}</p>
+                <p><b>Técnico</b>{appointment.tech || "Não informado"}</p>
+                <p>
+                  <b>Avaliação de peças</b>
+                  {appointment.partsEvaluationSkipped
+                    ? "Não realizada por opção do atendimento"
+                    : evaluatedCount
+                      ? `${evaluatedCount} itens avaliados${attentionCount ? ` · ${attentionCount} com atenção` : ""}`
+                      : "Ainda sem itens registrados"}
+                </p>
+                <p><b>Registrada por</b>{appointment.evaluationRecordedBy || "Não informado"}</p>
+                <p><b>Data do registro</b>{dateTime(appointment.evaluationRecordedAt)}</p>
+              </div>
+              <h4 className="attendance-panel-subtitle">Itens avaliados</h4>
+              {!evaluationRows.length ? (
+                <p className="attendance-preview-empty">Nenhum item de avaliação foi registrado.</p>
+              ) : (
+                <div className="attendance-evaluation-items">
+                  {evaluationRows.map((item, index) => {
+                    const label = item.state === "g"
+                      ? "Bom estado"
+                      : item.state === "y"
+                        ? "Atenção"
+                        : item.state === "r"
+                          ? "Troca urgente"
+                          : "Avaliado";
+                    return (
+                      <div className={`evaluation-result ${item.state}`} key={`${item.name}-${index}`}>
+                        <span>
+                          <b>{item.name}</b>
+                          {item.note && <small>{item.note}</small>}
+                        </span>
+                        <strong>{label}</strong>
+                        {item.quoted && <em>Incluído no orçamento</em>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </details>
+          <details className="attendance-preview-panel">
+            <summary>
+              <span className="attendance-panel-title">Checklist de entrada</span><span className="attendance-panel-summary">{appointment.entryChecklist?.completedAt ? "Concluído" : appointment.entryChecklist?.skipped ? "Não feito" : "Pendente"}</span>
+            </summary>
+            <div className="attendance-panel-content">
+              <p className="attendance-preview-empty">
+                {appointment.entryChecklist?.completedAt
+                  ? `Registrado em ${dateTime(appointment.entryChecklist.completedAt)}${appointment.entryChecklist.completedBy ? ` por ${appointment.entryChecklist.completedBy}` : ""}.`
+                  : appointment.entryChecklist?.skipped
+                    ? "Foi optado por não fazer o checklist na aprovação."
+                    : "Ainda não registrado para este atendimento."}
               </p>
-            )}
-            {budget?.patioNotes?.trim() && (
-              <p className="attendance-preview-note"><b>Orientações para o pátio</b>{budget.patioNotes}</p>
-            )}
-            <p><b>Última edição</b>{appointment.lastEditedBy || "Não informado"}</p>
-            <p><b>Data</b>{dateTime(appointment.lastEditedAt)}</p>
-          </section>
+              <button className="entry-checklist-open" onClick={() => openEntryChecklist?.(appointment)}>
+                {appointment.entryChecklist?.completedAt ? "Ver / editar checklist" : "Abrir checklist de entrada"}
+              </button>
+            </div>
+          </details>
+          <details className="attendance-preview-panel">
+            <summary>
+              <span className="attendance-panel-title">Orçamento e serviços</span><span className="attendance-panel-summary">{partRows.length || serviceRows.length ? brl(partsTotal + servicesTotal) : "Sem itens"}</span>
+            </summary>
+            <div className="attendance-panel-content">
+              {!partRows.length && !serviceRows.length ? (
+                <p className="attendance-preview-empty">Nenhum item de orçamento foi preenchido.</p>
+              ) : (
+                <div className="attendance-preview-items">
+                  {partRows.map((part: any, index: number) => (
+                    <div key={`part-${index}`}>
+                      <span><b>{Number(part.qty ?? 1)}x</b> {part.item ?? part.name}</span>
+                      <strong>{brl(Number(part.qty ?? 1) * saleOf(part, roundStep))}</strong>
+                    </div>
+                  ))}
+                  {serviceRows.map((service: any, index: number) => (
+                    <div key={`service-${index}`}>
+                      <span><b>{service.quantity}x</b> {service.name}</span>
+                      <strong>
+                        {service.courtesy
+                          ? "Cortesia"
+                          : brl(service.quantity * service.value)}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="attendance-preview-meta">
+                <span>
+                  <b>Orçamento preenchido por</b>
+                  {appointment.budgetEditedBy || "Não informado"}
+                  {appointment.budgetEditedAt ? ` · ${dateTime(appointment.budgetEditedAt)}` : ""}
+                </span>
+                <span>
+                  <b>Envio ao cliente</b>
+                  {appointment.quoteSentAt
+                    ? `${dateTime(appointment.quoteSentAt)}${appointment.quoteSentBy ? ` por ${appointment.quoteSentBy}` : ""}`
+                    : "Ainda não registrado"}
+                </span>
+              </div>
+            </div>
+          </details>
+          <details className="attendance-preview-panel">
+            <summary>
+              <span className="attendance-panel-title">Conferência</span><span className="attendance-panel-summary">{appointment.conference?.finalizedAt ? "Finalizada" : "Em aberto"}</span>
+            </summary>
+            <div className="attendance-panel-content">
+              <div className="attendance-preview-fields">
+                <p><b>Marcações registradas</b>{conferenceChecks}</p>
+                <p><b>Situação</b>{appointment.conference?.finalizedAt ? "Finalizada" : "Em aberto"}</p>
+                <p><b>Finalizada por</b>{appointment.conference?.finalizedBy || "Não informado"}</p>
+                <p><b>Data</b>{dateTime(appointment.conference?.finalizedAt)}</p>
+              </div>
+            </div>
+          </details>
+          <details className="attendance-preview-panel">
+            <summary>
+              <span className="attendance-panel-title">Observações e registros</span>
+            </summary>
+            <div className="attendance-panel-content">
+              <p className="attendance-preview-note">
+                <b>Relato do cliente</b>
+                {appointment.note?.trim() || "Não informado."}
+              </p>
+              <p className="attendance-preview-note attendance-preview-internal-note">
+                <b>Observação interna da equipe</b>
+                {appointment.internalNote?.trim() || "Nenhuma observação interna."}
+              </p>
+              {appointment.attendanceNote?.trim() && (
+                <p className="attendance-preview-note attendance-preview-attendance-note">
+                  <b>Anotação do atendimento — verificado e realizado</b>
+                  {appointment.attendanceNote}
+                </p>
+              )}
+              {budget?.patioNotes?.trim() && (
+                <p className="attendance-preview-note"><b>Orientações para o pátio</b>{budget.patioNotes}</p>
+              )}
+              <div className="attendance-preview-fields">
+                <p><b>Última edição</b>{appointment.lastEditedBy || "Não informado"}</p>
+                <p><b>Data</b>{dateTime(appointment.lastEditedAt)}</p>
+              </div>
+            </div>
+          </details>
         </div>
-
         <footer className="attendance-preview-footer">
-          <small>Consulta rápida — nenhuma informação é alterada nesta janela.</small>
           <span className="attendance-preview-footer-actions">
             <button className="entry-checklist-open" onClick={() => openEntryChecklist?.(appointment)}>
               {appointment.entryChecklist?.completedAt ? "Checklist de entrada" : "Abrir checklist de entrada"}
@@ -8411,54 +8435,83 @@ function AttendancePreviewModal({ appointment, roundStep, close, openEntryCheckl
         </footer>
       </section>
       <style>{`
-        .attendance-preview-backdrop{z-index:1200;padding:20px;overflow:auto}
-        .attendance-preview-modal{width:min(900px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:0;border-radius:18px;background:var(--card,#fff)}
-        .attendance-preview-header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;gap:20px;padding:22px 24px 16px;background:var(--card,#fff);border-bottom:1px solid var(--line,#dce2ea)}
-        .attendance-preview-header small{color:#df1823;font-weight:900;letter-spacing:.08em}
-        .attendance-preview-header h2{margin:3px 0;font-size:24px}
-        .attendance-preview-header p{margin:0;color:var(--muted,#5d6878)}
-        .attendance-preview-close{flex:0 0 42px;height:42px;font-size:27px;line-height:1}
-        .attendance-preview-badges{display:flex;flex-wrap:wrap;gap:8px;padding:16px 24px 0}
-        .attendance-preview-badges>*{padding:7px 11px;border-radius:999px;background:#edf2f7;font-size:12px;text-transform:uppercase}
+        .backdrop.attendance-preview-backdrop{z-index:1200;box-sizing:border-box;padding:clamp(8px,2vw,20px);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;overflow:hidden}
+        .modal.attendance-preview-modal{display:flex;flex-direction:column;box-sizing:border-box;width:min(820px,100%);max-width:100%;min-width:0;min-height:0;max-height:100%;overflow:hidden;padding:0;border-radius:16px;background:var(--card,#fff);box-shadow:0 16px 60px #0004}
+        .attendance-preview-modal *{box-sizing:border-box}
+        .attendance-preview-modal :where(p,span,b,strong,em,small){min-width:0;overflow-wrap:anywhere}
+        .attendance-preview-header{flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px;background:var(--card,#fff);border-bottom:1px solid var(--line,#dce2ea)}
+        .attendance-preview-header>span{min-width:0}
+        .attendance-preview-header h2{margin:0 0 4px;font-size:clamp(18px,3vw,23px);line-height:1.2}
+        .attendance-preview-header p{margin:0;color:var(--muted,#5d6878);font-size:14px;line-height:1.35}
+        .attendance-preview-modal .attendance-preview-close{flex:0 0 42px;min-width:42px;height:42px;padding:0;font-size:25px;line-height:1;color:var(--text,#111d2b);background:var(--card,#fff)}
+        .attendance-preview-modal>.attendance-preview-body{display:block;flex:1 1 auto;min-height:0;min-width:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:12px 20px 16px}
+        .attendance-preview-badges{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+        .attendance-preview-badges>*{max-width:100%;padding:6px 10px;border-radius:8px;background:#edf2f7;color:#334155;font-size:11px;line-height:1.3;text-transform:uppercase}
         .attendance-preview-badges b{background:#dff7e9;color:#08723c}
-        .attendance-preview-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 24px 0}
-        .attendance-preview-grid>section,.attendance-preview-section{border:1px solid var(--line,#dce2ea);border-radius:13px;padding:16px;background:var(--card,#fff)}
-        .attendance-preview-grid h3,.attendance-preview-section h3{margin:0 0 12px;font-size:16px}
-        .attendance-preview-grid p{display:grid;grid-template-columns:145px 1fr;gap:8px;margin:7px 0;font-size:13px;line-height:1.4}
-        .attendance-preview-grid p b{color:var(--muted,#5d6878)}
-        .attendance-preview-section{margin:14px 24px 0}
-        .attendance-preview-section-title{display:flex;align-items:center;justify-content:space-between;gap:15px}
-        .attendance-preview-section-title strong{font-size:19px;color:#df1823}
-        .attendance-preview-items{display:grid;gap:6px;margin-top:8px}
-        .attendance-preview-items>div{display:flex;justify-content:space-between;gap:20px;padding:8px 10px;border-radius:8px;background:#f4f7fa;font-size:13px}
-        .attendance-preview-items span{min-width:0;overflow-wrap:anywhere}
-        .attendance-preview-items span b{margin-right:5px}
-        .attendance-preview-items strong{white-space:nowrap}
-        .attendance-preview-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#dce2ea)}
-        .attendance-preview-meta span{font-size:12px;line-height:1.4}
-        .attendance-preview-meta b{display:block;color:var(--muted,#5d6878)}
-        .attendance-preview-empty{margin:6px 0;color:var(--muted,#5d6878)}
-        .attendance-evaluation-items{display:grid;gap:7px}.attendance-evaluation-items .evaluation-result{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:9px 10px;border-left:5px solid #94a3b8;border-radius:8px;background:#f4f7fa}.attendance-evaluation-items .evaluation-result.g{border-left-color:#16864b}.attendance-evaluation-items .evaluation-result.y{border-left-color:#d49a00;background:#fff9e8}.attendance-evaluation-items .evaluation-result.r{border-left-color:#d71920;background:#fff0f1}.attendance-evaluation-items .evaluation-result span{display:grid;gap:2px;min-width:0}.attendance-evaluation-items .evaluation-result small{color:#64748b;white-space:pre-wrap}.attendance-evaluation-items .evaluation-result strong{font-size:12px;white-space:nowrap}.attendance-evaluation-items .evaluation-result.g>strong{color:#08723c}.attendance-evaluation-items .evaluation-result.y>strong{color:#8a6200}.attendance-evaluation-items .evaluation-result.r>strong{color:#b3151d}.attendance-evaluation-items .evaluation-result em{border-radius:999px;padding:4px 7px;background:#e8eef5;color:#334155;font-size:10px;font-style:normal;font-weight:900;white-space:nowrap}
-        .attendance-preview-note{display:block!important;padding:10px;border-radius:8px;background:#f4f7fa;white-space:pre-wrap}
+        .attendance-preview-panel{min-width:0;width:100%;margin:0 0 9px;border:1px solid var(--line,#dce2ea);border-radius:10px;background:var(--card,#fff);overflow:hidden}
+        .attendance-preview-panel:last-child{margin-bottom:0}
+        .attendance-preview-panel>summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:12px 14px;cursor:pointer;list-style:none;background:#f3f6fa;color:#1b344d}
+        .attendance-preview-panel>summary::-webkit-details-marker{display:none}
+        .attendance-preview-panel>summary::after{content:"";flex:0 0 8px;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-left:3px;margin-right:2px}
+        .attendance-preview-panel[open]>summary{border-bottom:1px solid var(--line,#dce2ea);background:#e8eff7}
+        .attendance-preview-panel[open]>summary::after{transform:rotate(225deg)}
+        .attendance-preview-panel>summary:focus-visible{outline:2px solid #2563eb;outline-offset:-3px}
+        .attendance-panel-title{flex:1 1 0;font-size:15px;font-weight:800;line-height:1.25}
+        .attendance-panel-summary{flex:0 1 auto;max-width:48%;text-align:right;font-size:12px;font-weight:700;color:#465d73;line-height:1.25}
+        .attendance-panel-content{min-width:0;padding:12px 14px}
+        .attendance-preview-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;min-width:0}
+        .attendance-preview-fields>p{display:block;min-width:0;margin:0;padding:9px 10px;border:1px solid var(--line,#dce2ea);border-radius:7px;font-size:14px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}
+        .attendance-preview-fields>p>b,.attendance-preview-meta b{display:block;margin-bottom:3px;color:var(--muted,#5d6878);font-size:11px;font-weight:700}
+        .attendance-panel-subtitle{margin:13px 0 8px;font-size:14px}
+        .attendance-preview-items{display:grid;gap:6px;min-width:0}
+        .attendance-preview-items>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px;min-width:0;padding:8px 10px;border-radius:7px;background:#f4f7fa;font-size:13px;line-height:1.4}
+        .attendance-preview-items strong{text-align:right;max-width:100%;white-space:normal}
+        .attendance-preview-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;min-width:0;margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#dce2ea);font-size:13px;line-height:1.4}
+        .attendance-preview-empty{margin:0 0 8px;color:var(--muted,#5d6878);font-size:13px}
+        .attendance-evaluation-items{display:grid;gap:7px;min-width:0}
+        .attendance-evaluation-items .evaluation-result{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:start;gap:5px 10px;padding:9px 10px;border-left:4px solid #94a3b8;border-radius:7px;background:#f4f7fa;min-width:0;font-size:13px}
+        .attendance-evaluation-items .evaluation-result.g{border-left-color:#16864b}
+        .attendance-evaluation-items .evaluation-result.y{border-left-color:#d49a00;background:#fff9e8}
+        .attendance-evaluation-items .evaluation-result.r{border-left-color:#d71920;background:#fff0f1}
+        .attendance-evaluation-items .evaluation-result span{display:grid;gap:3px;min-width:0}
+        .attendance-evaluation-items .evaluation-result small{color:#64748b;white-space:pre-wrap}
+        .attendance-evaluation-items .evaluation-result strong{font-size:12px;text-align:right;white-space:normal}
+        .attendance-evaluation-items .evaluation-result.g>strong{color:#08723c}
+        .attendance-evaluation-items .evaluation-result.y>strong{color:#8a6200}
+        .attendance-evaluation-items .evaluation-result.r>strong{color:#b3151d}
+        .attendance-evaluation-items .evaluation-result em{grid-column:1/-1;justify-self:start;border-radius:6px;padding:3px 6px;background:#e8eef5;color:#334155;font-size:11px;font-style:normal;font-weight:700}
+        .attendance-preview-note{display:block;margin:0 0 8px;padding:10px;border-radius:7px;background:#f4f7fa;white-space:pre-wrap;font-size:13px;line-height:1.45}
         .attendance-preview-note b{display:block;margin-bottom:4px}
         .attendance-preview-internal-note{background:#fff4cc!important;border-left:4px solid #d98b00;color:#5d3b00}
         .attendance-preview-attendance-note{background:#e8f7ee!important;border-left:4px solid #16864b;color:#123f27}
-        .entry-checklist-summary-card{display:grid;gap:9px}.entry-checklist-summary-card .attendance-preview-section-title strong{font-size:13px}.entry-checklist-open{justify-self:start;border:1px solid #7ca0c7;border-radius:8px;padding:9px 11px;background:#eef5fc;color:#173e68;font-size:12px;font-weight:900;cursor:pointer}
-        .attendance-preview-footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 24px 24px}.attendance-preview-footer-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-        .attendance-preview-footer small{color:var(--muted,#5d6878)}
-        .attendance-preview-footer button{white-space:nowrap}
-        .dark .attendance-preview-items>div,.dark .attendance-preview-note,.dark .attendance-preview-badges>*,.dark .attendance-evaluation-items .evaluation-result{background:#1c2938}
+        .attendance-preview-modal .entry-checklist-open{max-width:100%;border:1px solid #7ca0c7;border-radius:8px;padding:9px 11px;background:#eef5fc;color:#173e68;font-size:13px;font-weight:800;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+        .attendance-preview-modal .attendance-preview-footer{position:static;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0;padding:10px 20px;border-top:1px solid var(--line,#dce2ea);background:var(--card,#fff)}
+        .attendance-preview-footer-actions{display:flex;align-items:stretch;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
+        .attendance-preview-footer button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+        .dark .attendance-preview-panel>summary{background:#243345;color:#e5edf7}
+        .dark .attendance-preview-panel[open]>summary{background:#34475d}
+        .dark .attendance-panel-summary{color:#c0d2e4}
+        .dark .attendance-preview-items>div,.dark .attendance-preview-note,.dark .attendance-preview-badges>span,.dark .attendance-evaluation-items .evaluation-result{background:#1c2938;color:#e5edf7}
+        .dark .attendance-evaluation-items .evaluation-result small{color:#bdc9d8}
+        .dark .attendance-evaluation-items .evaluation-result.g>strong{color:#86efac}
+        .dark .attendance-evaluation-items .evaluation-result.y>strong{color:#fde68a}
+        .dark .attendance-evaluation-items .evaluation-result.r>strong{color:#fca5a5}
         .dark .attendance-preview-internal-note{background:#493713!important;color:#ffe29a}
         .dark .attendance-preview-attendance-note{background:#173c29!important;color:#bcf6d5}
-        @media(max-width:720px){
-          .attendance-preview-backdrop{padding:8px}
-          .attendance-preview-modal{max-height:calc(100vh - 16px)}
-          .attendance-preview-header,.attendance-preview-badges,.attendance-preview-grid,.attendance-preview-footer{padding-left:14px;padding-right:14px}
-          .attendance-preview-grid,.attendance-preview-meta{grid-template-columns:1fr}
-          .attendance-evaluation-items .evaluation-result{grid-template-columns:1fr auto}.attendance-evaluation-items .evaluation-result em{grid-column:1/-1;justify-self:start}
-          .attendance-preview-section{margin-left:14px;margin-right:14px}
-          .attendance-preview-grid p{grid-template-columns:125px 1fr}
-          .attendance-preview-footer{align-items:stretch;flex-direction:column}
+        @media(max-width:520px){
+          .attendance-preview-header{padding:12px}
+          .attendance-preview-modal>.attendance-preview-body{padding:10px}
+          .attendance-preview-panel>summary{gap:8px;padding:10px}
+          .attendance-panel-title{font-size:14px}
+          .attendance-panel-summary{font-size:11px;max-width:43%}
+          .attendance-panel-content{padding:9px}
+          .attendance-preview-modal .attendance-preview-footer{padding:9px 10px}
+          .attendance-preview-footer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+          .attendance-preview-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+        }
+        @media(max-width:360px){
+          .attendance-evaluation-items .evaluation-result{grid-template-columns:minmax(0,1fr)}
+          .attendance-evaluation-items .evaluation-result strong{text-align:left}
         }
       `}</style>
     </div>
