@@ -783,7 +783,7 @@ const conferenceStarted = (a: Appt) =>
 const appointmentServiceTypeLabel = (a: Appt) => {
   const labels: Record<string, string> = {
     gabaritagem: "Avaliação gabaritagem",
-    pecas: "Orçamento: peças",
+    pecas: "Avaliação Peças Suspensão",
     alinhamento_3d: "Alinhamento 3D",
     alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
     alinhamento_balanceamento: "Alinhamento e balanceamento",
@@ -6601,7 +6601,7 @@ function Agenda({
         return "";
       const scheduledTypeLabels: Record<string, string> = {
         gabaritagem: "Avaliação gabaritagem",
-        pecas: "Orçamento: peças",
+        pecas: "Avaliação Peças Suspensão",
         alinhamento_3d: "Alinhamento 3D",
         alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
         alinhamento_balanceamento: "Alinhamento e balanceamento",
@@ -8160,7 +8160,7 @@ function AttendancePreviewModal({ appointment, roundStep, close, openEntryCheckl
     ).filter(Boolean).length,
     serviceTypeLabels: Record<string, string> = {
       gabaritagem: "Avaliação gabaritagem",
-      pecas: "Orçamento: peças",
+      pecas: "Avaliação Peças Suspensão",
       alinhamento_3d: "Alinhamento 3D",
       alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
       alinhamento_balanceamento: "Alinhamento e balanceamento",
@@ -8814,7 +8814,7 @@ function Modal({ initial, currentUser, existingAppointments = [], close, save, r
               >
                 <option value="">Selecione o motivo do agendamento</option>
                 <option value="gabaritagem">Avaliação gabaritagem</option>
-                <option value="pecas">Orçamento: peças</option>
+                <option value="pecas">Avaliação Peças Suspensão</option>
                 <option value="alinhamento_3d">Alinhamento 3D</option>
                 <option value="alinhamento_3d_gabaritagem">
                   Alinhamento 3D e avaliação gabaritagem
@@ -9618,7 +9618,7 @@ function PreAttendancePrintSheet({
     : "Não informada";
   const serviceLabels: Record<string, string> = {
     gabaritagem: "Avaliação gabaritagem",
-    pecas: "Avaliação de peças",
+    pecas: "Avaliação Peças Suspensão",
     alinhamento_3d: "Alinhamento de direção 3D",
     alinhamento_3d_gabaritagem: "Alinhamento 3D e avaliação gabaritagem",
     alinhamento_balanceamento: "Alinhamento e balanceamento",
@@ -9663,7 +9663,7 @@ function PreAttendancePrintSheet({
     if (appointment.appointmentServiceType === "alinhamento_3d_gabaritagem")
       return { label: "ALINHAMENTO 3D E AVALIAÇÃO GABARITAGEM", tone: "gabaritagem" };
     if (appointment.appointmentServiceType === "pecas")
-      return { label: "ORÇAMENTO: PEÇAS", tone: "pecas" };
+      return { label: "AVALIAÇÃO PEÇAS SUSPENSÃO", tone: "pecas" };
     if (appointment.appointmentServiceType === "servicos")
       return { label: "ORÇAMENTO: SERVIÇOS", tone: "servicos" };
     if (
