@@ -6776,6 +6776,11 @@ function Agenda({
         .day article .appointment-internal-note{display:block;margin-top:6px;padding:6px 7px;border-left:3px solid #d98b00;border-radius:5px;background:#fff4cc;color:#5d3b00!important;font-size:10px!important;line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap}
         .day article .appointment-internal-note b{font-weight:900}
         .day article .appointment-customer-note{display:block;white-space:pre-wrap}
+        .day article .appointment-attendance-log{margin-top:6px;min-width:0}
+        .day article .appointment-attendance-log>summary{display:list-item;width:fit-content;max-width:100%;box-sizing:border-box;cursor:pointer;border:1px solid #a7b4c5;border-radius:6px;background:rgba(255,255,255,.68);color:#334155;padding:5px 9px;font-size:11px;font-weight:800;line-height:1.4}
+        .day article .appointment-attendance-log>summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+        .day article .appointment-attendance-log-entries{padding:5px 0 0;display:grid;gap:3px}
+        .app.dark .day article .appointment-attendance-log>summary{background:#263548;color:#e2e8f0;border-color:#64748b}
         .app.dark .day article .appointment-internal-note{background:#493713;color:#ffe29a!important}
         .week-appointment.avaliou,.days span.avaliou,.day article.avaliou{border-left-color:var(--status-orcamento,#d6a000);background:color-mix(in srgb,var(--status-orcamento,#d6a000) 15%,white)}.week-appointment.inprogress,.days span.inprogress,.day article.inprogress,.days span.agendado,.day article.agendado{border-left-color:var(--status-agendado,#2563eb);background:color-mix(in srgb,var(--status-agendado,#2563eb) 12%,white)}.week-appointment.conference,.days span.conference,.day article.conference{border-left-color:var(--status-conferencia,#6d28d9);background:color-mix(in srgb,var(--status-conferencia,#6d28d9) 12%,white)}.week-appointment.block{border-left-color:#64748b;background:#edf1f5}.week-appointment.garantia{border-left-color:#b45309;background:#fff1e5}.week-appointment.completed,.days span.completed,.day article.completed{border-left-color:var(--status-finalizado,#0891b2);background:color-mix(in srgb,var(--status-finalizado,#0891b2) 16%,white);color:#164e63}.week-appointment.vehicle-in-shop{border-right:4px solid #009c9c}
         .week-appointment.servico,.days span.servico,.day article.servico{border-color:var(--status-servico,#159447)!important;border-left-color:var(--status-servico,#159447)!important;background:color-mix(in srgb,var(--status-servico,#159447) 13%,white)!important;color:#14532d!important}
@@ -7620,82 +7625,94 @@ function Agenda({
                           <b>Relato do cliente:</b> {a.note.trim()}
                         </small>
                       )}
-                      {a.scheduledBy && a.createdAt && (
-                        <small className="schedule-meta">
-                          Agendado por {a.scheduledBy} em{" "}
-                          {new Date(a.createdAt).toLocaleString("pt-BR", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </small>
-                      )}
-                      {a.evaluationRecordedBy && (
-                        <small className="schedule-meta">
-                          Avaliação registrada no sistema por{" "}
-                          {a.evaluationRecordedBy}
-                          {a.evaluationRecordedAt
-                            ? ` em ${new Date(
-                                a.evaluationRecordedAt,
-                              ).toLocaleString("pt-BR", {
-                                day: "2-digit",
-                                month: "2-digit",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}`
-                            : ""}
-                        </small>
-                      )}
-                      {a.budgetEditedBy && (
-                        <small className="schedule-meta">
-                          Orçamento preenchido por {a.budgetEditedBy}
-                          {a.budgetEditedAt
-                            ? ` em ${new Date(a.budgetEditedAt).toLocaleString(
-                                "pt-BR",
-                                {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                },
-                              )}`
-                            : ""}
-                        </small>
-                      )}
-                      {a.lastEditedBy && (
-                        <small className="schedule-meta">
-                          Última edição por {a.lastEditedBy}
-                        </small>
-                      )}
-                      {a.status === "faltou" && a.noShowMarkedBy && (
-                        <small className="schedule-meta no-show-meta">
-                          Falta registrada por {a.noShowMarkedBy}
-                          {a.noShowMarkedAt
-                            ? ` em ${new Date(a.noShowMarkedAt).toLocaleString(
-                                "pt-BR",
-                                {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                },
-                              )}`
-                            : ""}
-                        </small>
-                      )}
-                      {a.quoteSentAt && (
-                        <small className="schedule-meta">
-                          Enviado em{" "}
-                          {new Date(a.quoteSentAt).toLocaleString("pt-BR", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                          {a.quoteSentBy ? ` por ${a.quoteSentBy}` : ""}
-                        </small>
+                      {((a.scheduledBy && a.createdAt) ||
+                        a.evaluationRecordedBy ||
+                        a.budgetEditedBy ||
+                        a.lastEditedBy ||
+                        (a.status === "faltou" && a.noShowMarkedBy) ||
+                        a.quoteSentAt) && (
+                        <details className="appointment-attendance-log">
+                          <summary>Registro de atendimento</summary>
+                          <div className="appointment-attendance-log-entries">
+                              {a.scheduledBy && a.createdAt && (
+                                <small className="schedule-meta">
+                                  Agendado por {a.scheduledBy} em{" "}
+                                  {new Date(a.createdAt).toLocaleString("pt-BR", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    year: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </small>
+                              )}
+                              {a.evaluationRecordedBy && (
+                                <small className="schedule-meta">
+                                  Avaliação registrada no sistema por{" "}
+                                  {a.evaluationRecordedBy}
+                                  {a.evaluationRecordedAt
+                                    ? ` em ${new Date(
+                                        a.evaluationRecordedAt,
+                                      ).toLocaleString("pt-BR", {
+                                        day: "2-digit",
+                                        month: "2-digit",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}`
+                                    : ""}
+                                </small>
+                              )}
+                              {a.budgetEditedBy && (
+                                <small className="schedule-meta">
+                                  Orçamento preenchido por {a.budgetEditedBy}
+                                  {a.budgetEditedAt
+                                    ? ` em ${new Date(a.budgetEditedAt).toLocaleString(
+                                        "pt-BR",
+                                        {
+                                          day: "2-digit",
+                                          month: "2-digit",
+                                          hour: "2-digit",
+                                          minute: "2-digit",
+                                        },
+                                      )}`
+                                    : ""}
+                                </small>
+                              )}
+                              {a.lastEditedBy && (
+                                <small className="schedule-meta">
+                                  Última edição por {a.lastEditedBy}
+                                </small>
+                              )}
+                              {a.status === "faltou" && a.noShowMarkedBy && (
+                                <small className="schedule-meta no-show-meta">
+                                  Falta registrada por {a.noShowMarkedBy}
+                                  {a.noShowMarkedAt
+                                    ? ` em ${new Date(a.noShowMarkedAt).toLocaleString(
+                                        "pt-BR",
+                                        {
+                                          day: "2-digit",
+                                          month: "2-digit",
+                                          hour: "2-digit",
+                                          minute: "2-digit",
+                                        },
+                                      )}`
+                                    : ""}
+                                </small>
+                              )}
+                              {a.quoteSentAt && (
+                                <small className="schedule-meta">
+                                  Enviado em{" "}
+                                  {new Date(a.quoteSentAt).toLocaleString("pt-BR", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                  {a.quoteSentBy ? ` por ${a.quoteSentBy}` : ""}
+                                </small>
+                              )}
+                          </div>
+                        </details>
                       )}
                     </div>
                   )}
