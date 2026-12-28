@@ -4604,7 +4604,9 @@ export default function App({ initialState, user, onLogout }: any) {
                             minute: "2-digit",
                           }),
                         );
+                        setConfirmationMessageFor(null);
                         setQuoteMessageFor(activeAppointment?.id ?? null);
+                        setMessageAppointmentId(activeAppointment?.id ?? null);
                         setMessagePhone(activeAppointment?.phone ?? "");
                         setMessage(quote);
                       }}
@@ -5401,7 +5403,13 @@ export default function App({ initialState, user, onLogout }: any) {
                 scheduled,
               ]);
             }}
-            message={setMessage}
+            message={(text: string, phone = "", appointment?: Appt) => {
+              setQuoteMessageFor(null);
+              setConfirmationMessageFor(null);
+              setMessageAppointmentId(appointment?.id ?? null);
+              setMessagePhone(phone);
+              setMessage(text);
+            }}
           />
         )}{" "}
         {view === "compras" && (
@@ -5723,7 +5731,8 @@ export default function App({ initialState, user, onLogout }: any) {
             approvalConfirmation={message.includes("*Serviços aprovados:*")}
             saveStatus={message.includes("*Serviços aprovados:*") ? databaseSaveStatus : "saved"}
             phone={messagePhone}
-            appointment={appointments.find((item) => item.id === (messageAppointmentId ?? confirmationMessageFor)) ?? null}
+            confirmationMessage={view === "agenda" || !!confirmationMessageFor}
+            appointment={appointments.find((item) => item.id === (messageAppointmentId ?? confirmationMessageFor ?? quoteMessageFor)) ?? null}
             close={() => {
               setMessage("");
               setMessagePhone("");
@@ -5781,6 +5790,7 @@ export default function App({ initialState, user, onLogout }: any) {
                       setQuoteForecastDate("");
                       setMessage("");
                       setMessagePhone("");
+                      setMessageAppointmentId(null);
                       setQuoteMessageFor(null);
                     }
                   }
@@ -9388,29 +9398,46 @@ function VehicleEntryChecklistModal({ appointment, currentUser, close, save }: a
     </div>
   );
 }
-function Message({ text, phone = "", appointment = null, close, onSent, sent, closeAfterSent = false, sentLabel = "Orçamento enviado", approvalConfirmation = false, saveStatus = "saved" }: any) {
-  const normalizedPhone = String(phone || "").replace(/\D/g, ""),
+function Message({ text, phone = "", appointment = null, close, onSent, sent, closeAfterSent = false, sentLabel = "Orçamento enviado", approvalConfirmation = false, confirmationMessage = false, saveStatus = "saved" }: any) {
+  const recipientPhone = String(appointment ? appointment.phone ?? "" : phone ?? "").trim(),
+    normalizedPhone = recipientPhone.replace(/\D/g, ""),
+    hasRecipient = !!appointment || !!recipientPhone,
+    hasPhone = normalizedPhone.length > 0,
     whatsappNumber = normalizedPhone.length >= 10 && normalizedPhone.length <= 11
       ? `55${normalizedPhone}`
       : normalizedPhone,
-    messageText = appointment ? withServiceTime(text, appointment) : text,
+    messageText = appointment && (confirmationMessage || approvalConfirmation) ? withServiceTime(text, appointment) : text,
     [copied, setCopied] = useState(false),
     [phoneCopied, setPhoneCopied] = useState(false),
-    [markedSent, setMarkedSent] = useState(sent);
+    [markedSent, setMarkedSent] = useState(sent),
+    [phoneCopyError, setPhoneCopyError] = useState(false);
   return (
     <div className="backdrop">
       <div className="messagebox">
-        <style>{`.message-phone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid #bfd0e3;border-radius:9px;background:#f3f8fd}.message-phone span{display:grid;gap:2px}.message-phone small{color:#5b6f82;font-weight:800}.message-phone b{font-size:16px;color:#172b44;letter-spacing:.03em}.message-phone button{flex:0 0 auto;border:1px solid #aabed2;border-radius:7px;padding:7px 9px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.message-phone button:disabled{opacity:.55;cursor:not-allowed}`}</style>
-        <h2>{approvalConfirmation ? "Serviço aprovado — confirmação do agendamento" : phone ? "Confirmação do agendamento" : "Mensagem para WhatsApp"}</h2>
+        <style>{`.message-phone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid #bfd0e3;border-radius:9px;background:#f3f8fd}.message-phone span{display:grid;gap:2px}.message-phone small{color:#5b6f82;font-weight:800}.message-phone b{font-size:16px;color:#172b44;letter-spacing:.03em}.message-phone button{flex:0 0 auto;border:1px solid #aabed2;border-radius:7px;padding:7px 9px;background:#fff;color:#172b44;font-size:11px;font-weight:900;cursor:pointer}.message-phone button:disabled{opacity:.55;cursor:not-allowed}.message-phone{flex-wrap:wrap}.message-phone span{flex:1 1 180px;min-width:0}.message-phone b{user-select:text;overflow-wrap:anywhere}.message-phone.missing-phone{border-color:#e1c38b;background:#fff7e8}.message-phone.missing-phone b{font-size:14px;color:#875b16}`}</style>
+        <h2>{approvalConfirmation ? "Serviço aprovado — confirmação do agendamento" : confirmationMessage && hasRecipient ? "Confirmação do agendamento" : "Mensagem para WhatsApp"}</h2>
         {approvalConfirmation && <p role="status" style={{fontWeight:700,color:saveStatus === "error" ? "#b91c1c" : saveStatus === "pending" ? "#9a640e" : "#23713c"}}>
           {saveStatus === "saved" ? "✓ Agendamento aprovado e confirmado no banco." : saveStatus === "error" ? "Não foi possível confirmar a gravação. Aguarde a nova tentativa antes de enviar." : "Salvando o agendamento no banco. Aguarde a confirmação…"}
         </p>}
         <p>
           Copie e cole no WhatsApp. O sistema não enviará automaticamente.
         </p>
-        {phone && <div className="message-phone">
-          <span><small>WHATSAPP DO CLIENTE</small><b>{phone}</b></span>
-          <button onClick={async () => { await navigator.clipboard.writeText(phone); setPhoneCopied(true); }}>
+        {hasRecipient && <div className={`message-phone${hasPhone ? "" : " missing-phone"}`}>
+          <span>
+            <small>WHATSAPP DO CLIENTE</small>
+            <b>{hasPhone ? recipientPhone : "WhatsApp não cadastrado"}</b>
+            {!hasPhone && <small>Abra Editar no atendimento e cadastre o número do cliente.</small>}
+            {phoneCopyError && <small role="alert">Não foi possível copiar automaticamente. Selecione e copie o número acima.</small>}
+          </span>
+          <button type="button" disabled={!hasPhone} onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(recipientPhone);
+              setPhoneCopied(true);
+              setPhoneCopyError(false);
+            } catch {
+              setPhoneCopyError(true);
+            }
+          }}>
             {phoneCopied ? "Número copiado ✓" : "Copiar número"}
           </button>
         </div>}
@@ -13539,6 +13566,8 @@ function Reports({
       });
       message(
         `Olá, ${appointment.client}! Tudo bem? Gostaríamos de saber se deseja dar continuidade ao orçamento da Monocenter para o veículo ${appointment.vehicle || ""}${appointment.plate ? `, placa ${appointment.plate}` : ""}. Podemos ajudar com o agendamento?`,
+        appointment.phone || "",
+        appointment,
       );
     };
   const inProgress = (data as Appt[])
@@ -14430,6 +14459,8 @@ function Reports({
                         onClick={() =>
                           message(
                             `Olá, ${a.client}! Tudo bem? Gostaríamos de saber se deseja dar continuidade ao orçamento da Monocenter para o veículo ${a.vehicle || ""}${a.plate ? `, placa ${a.plate}` : ""}. Podemos ajudar com o agendamento?`,
+                            a.phone || "",
+                            a,
                           )
                         }
                       >
